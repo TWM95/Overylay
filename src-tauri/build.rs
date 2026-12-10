@@ -1,0 +1,20 @@
+use std::path::Path;
+
+fn main() {
+    println!("cargo:rerun-if-changed=certs/riotgames.pem");
+    if !Path::new("certs/riotgames.pem").exists() {
+        panic!(
+            "\n\nMissing src-tauri/certs/riotgames.pem.\n\
+             Run `npm run fetch-cert` once to download Riot's local root certificate.\n\
+             The app pins this certificate so it only talks to the real League client.\n\n"
+        );
+    }
+    // Only commands listed here can be called from the UI, and each window
+    // must also be granted them in capabilities/*.json.
+    tauri_build::try_build(
+        tauri_build::Attributes::new().app_manifest(
+            tauri_build::AppManifest::new().commands(&["get_league_status", "toggle_overlay"]),
+        ),
+    )
+    .expect("failed to run tauri-build");
+}

@@ -1,0 +1,31 @@
+[package]
+name = "overylay"
+version = "0.1.0"
+description = "Personal, ad-free overlay for League of Legends and TFT"
+authors = ["TWM95"]
+edition = "2024"
+
+[lib]
+name = "overylay_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.5", features = [] }
+
+[dependencies]
+# 2.11.1+ fixes CVE-2026-42184 (remote origin treated as local on Windows).
+tauri = { version = "2.11.1", features = [] }
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# rustls only, no system roots: we trust exactly one CA (Riot's local root).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots", "json"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+tokio = { version = "1", features = ["time"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
