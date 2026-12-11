@@ -25,13 +25,18 @@ In game, TFT overlays may only show static guides you picked before the game. No
 ## Security
 
 - No ads, analytics, or telemetry.
-- The only internet request is the optional item build lookup from OP.GG during champ select. It sends just the champion, role and mode (never your Riot ID or account), uses HTTPS with standard certificates, follows no redirects, and is cached for an hour. Untick **Get items from OP.GG** in the League tab to turn it off.
+- Installed copies check `github.com/TWM95/Overylay/releases` once at startup for a newer version. Nothing about you is sent. An update is only installed if its signature matches the public key built into the app, and the signature must name the same version the release claims (so an old release can't be passed off as new). Builds you run with `npm run tauri dev` never check.
+- The only other internet request is the optional item build lookup from OP.GG during champ select. It sends just the champion, role and mode (never your Riot ID or account), uses HTTPS with standard certificates, follows no redirects, and is cached for an hour. Untick **Get items from OP.GG** in the League tab to turn it off.
 - Talks only to `127.0.0.1` over HTTPS, trusting **only** Riot's local root certificate (`src-tauri/certs/riotgames.pem`). System CAs are disabled for these calls.
 - Client credentials are read from the running client each time and never stored.
 - Strict content security policy: the UI can load only its own bundled files.
 - The UI can call only the backend commands listed in `src-tauri/build.rs`, and only from the main window. Client images can only be read from the client's `/lol-game-data/assets/` folder.
 - Importing runes never overwrites one of your own pages without asking. It reuses the page named `Overylay: …` if there is one, otherwise uses a free slot, otherwise asks before replacing your current page. The overlay window can only listen for events. See `src-tauri/capabilities/`.
 - Tauri is pinned to 2.11.1 or newer (fixes CVE-2026-42184). Dependabot opens weekly update PRs and CI fails on high-severity `npm audit` findings.
+
+## Sharing with friends
+
+Friends don't need to build anything. GitHub builds a Windows installer, and installed copies update themselves. See **[RELEASING.md](RELEASING.md)** for how to make a release and what to send your friends.
 
 ## Setup (Windows)
 

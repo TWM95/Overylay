@@ -19,6 +19,8 @@ fn main() {
             "get_item_build",
             "get_client_images",
             "import_rune_page",
+            "check_for_update",
+            "install_update",
         ]),
     ))
     .expect("failed to run tauri-build");

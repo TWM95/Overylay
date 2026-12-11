@@ -6,6 +6,7 @@ import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
 import { loadComps, loadPinnedId, newCompId, saveComps, savePinnedId } from "./comps";
 import { describeStatus } from "./status";
+import UpdateBanner from "./UpdateBanner";
 import type { Comp, LeagueStatus } from "./types";
 
 export default function MainApp() {
@@ -93,6 +94,8 @@ export default function MainApp() {
           {overlayVisible ? "Hide overlay" : "Show overlay"} <kbd>Ctrl+Shift+O</kbd>
         </button>
       </header>
+
+      <UpdateBanner />
 
       {tab === "league" ? (
         <main className="content">
