@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { loadOnline, saveOnline } from "./settings";
 import type { ChampRunes, ImportResult, ItemBuild, ItemSet, LeagueStatus, RunePage } from "./types";
-
-const ONLINE_KEY = "overylay.onlineBuilds.v1";
 
 const POSITIONS: Record<string, string> = {
   top: "Top",
@@ -17,10 +16,6 @@ const POSITIONS: Record<string, string> = {
   UTILITY: "Support",
   NONE: "Any role",
 };
-
-function loadOnline(): boolean {
-  return localStorage.getItem(ONLINE_KEY) !== "off";
-}
 
 /** Fetches client images (as data: URLs) for the given paths. */
 function useClientImages(paths: string[]): Record<string, string> {
@@ -122,7 +117,7 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
   function toggleOnline() {
     const next = !online;
     setOnline(next);
-    localStorage.setItem(ONLINE_KEY, next ? "on" : "off");
+    saveOnline(next);
   }
 
   async function importPage(replaceCurrent: boolean) {

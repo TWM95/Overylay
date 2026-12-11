@@ -3,9 +3,10 @@ import type { MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import BuildCard from "./BuildCard";
 import CompCard from "./CompCard";
 import { loadComps, loadPinnedId } from "./comps";
-import type { Comp } from "./types";
+import type { Comp, LeagueStatus } from "./types";
 
 /** The card is designed at this width. Wider or narrower windows scale it up or down. */
 const BASE_WIDTH = 320;
@@ -24,20 +25,30 @@ function stopMoving() {
 }
 
 /**
- * Transparent, click-through window. Shows only the comp you pinned.
+ * Transparent, click-through window. Shows the comp you pinned (TFT), or your
+ * item build once a League game has started. Ctrl+Shift+O shows whichever fits.
  * In move mode (Ctrl+Shift+M) it takes the mouse so you can drag and resize it.
  */
 export default function Overlay() {
   const [comp, setComp] = useState<Comp | null>(initialPinned);
   const [moving, setMoving] = useState(false);
   const [zoom, setZoom] = useState(cardZoom);
+  const [status, setStatus] = useState<LeagueStatus | null>(null);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    invoke<LeagueStatus>("get_league_status")
+      .then(setStatus)
+      .catch(() => {});
+    const unStatus = listen<LeagueStatus>("league-status", (e) => setStatus(e.payload));
+    const unVis = listen<boolean>("overlay-visibility", (e) => setVisible(e.payload));
     const unComp = listen<Comp | null>("pinned-comp", (e) => setComp(e.payload));
     const unMove = listen<boolean>("overlay-move-mode", (e) => setMoving(e.payload));
     const onResize = () => setZoom(cardZoom());
     window.addEventListener("resize", onResize);
     return () => {
+      unStatus.then((f) => f());
+      unVis.then((f) => f());
       unComp.then((f) => f());
       unMove.then((f) => f());
       window.removeEventListener("resize", onResize);
@@ -83,7 +94,13 @@ export default function Overlay() {
         </div>
       )}
       <div className="overlay-content" style={{ zoom }}>
-        {comp ? <CompCard comp={comp} compact /> : <p className="muted">No comp pinned. Pin one in the main window.</p>}
+        {status?.overlay === "build" ? (
+          <BuildCard visible={visible || moving} />
+        ) : comp ? (
+          <CompCard comp={comp} compact />
+        ) : (
+          <p className="muted">No comp pinned. Pin one in the main window.</p>
+        )}
         <p className="overlay-hint">Ctrl+Shift+O to hide · Ctrl+Shift+M to move</p>
       </div>
       {moving && <div className="resize-grip" onMouseDown={resize} title="Drag to resize" />}

@@ -37,6 +37,18 @@ pub struct LeagueStatus {
     /// Your pick, only while in champ select.
     pub champ_select: Option<ChampSelectPick>,
     pub error: Option<String>,
+    /// What the overlay shows right now, or `None` when it's off. Set by the watcher.
+    pub overlay: Option<OverlayContent>,
+}
+
+/// What the overlay window shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OverlayContent {
+    /// Your pinned TFT comp: in TFT, or with no lobby or game as a preview.
+    Comps,
+    /// Your League item build, once a League game has started.
+    Build,
 }
 
 #[derive(Deserialize)]

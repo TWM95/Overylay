@@ -71,8 +71,8 @@ export default function MainApp() {
   }
 
   const inGame = status?.phase === "InProgress";
-  // Mirrors comp_overlay_allowed in src-tauri/src/lib.rs.
-  const overlayAllowed = !status?.gameMode || status.gameMode === "TFT";
+  // Set by the app: comps in TFT (or with no game), your build once a League game starts.
+  const overlayAllowed = status ? status.overlay !== null : true;
 
   return (
     <div className="app">
@@ -90,7 +90,9 @@ export default function MainApp() {
         <button
           disabled={!overlayAllowed}
           title={
-            overlayAllowed ? undefined : "Comp cards are TFT-only, so the overlay is off in League lobbies and games."
+            overlayAllowed
+              ? undefined
+              : "In League, the overlay shows your item build once the game starts. It's off in lobbies and champ select."
           }
           onClick={() => invoke<boolean>("toggle_overlay").then(setOverlayVisible)}
         >
