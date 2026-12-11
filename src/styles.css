@@ -67,7 +67,7 @@ kbd { font-size: 11px; color: var(--muted); margin-left: 6px; }
 
 .editor { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
 .editor label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
-.editor input, .editor select, .editor textarea {
+.editor input, .editor select, .editor textarea, .tier-search {
   background: var(--panel); border: 1px solid #2c3140; border-radius: 6px; padding: 6px 8px; color: var(--text);
 }
 
@@ -166,3 +166,28 @@ main.content { flex: 1; min-height: 0; }
 .recipe-list { list-style: none; margin: 12px 0 0; padding: 0; columns: 2; column-gap: 24px; }
 .recipe-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid #232733; break-inside: avoid; font-size: 13px; }
 .recipes-page { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+
+/* TFT item and augment tier lists */
+.sub-tabs { flex-wrap: wrap; }
+.tier-card { max-width: 760px; display: flex; flex-direction: column; gap: 8px; }
+.tier-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px solid #232733; }
+.tier-badge {
+  flex: none; width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 18px; color: #10121a;
+}
+.tier-S { background: #ff7f7f; }
+.tier-A { background: #ffbf7f; }
+.tier-B { background: #ffdf7f; }
+.tier-C { background: #bfbfbf; }
+.tier-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.tier-item { display: flex; flex-direction: column; align-items: center; width: 68px; text-align: center; gap: 2px; }
+.tier-name { font-size: 11px; line-height: 1.2; }
+.tier-stat { font-size: 10px; }
+.tier-search { width: 100%; max-width: 320px; }
+.rarity { margin: 10px 0 4px; }
+.rarity-prismatic { color: #d9a8ff; }
+.rarity-gold { color: #f5c96b; }
+.rarity-silver { color: #c7ccd6; }
+.augment-list { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 24px; }
+.augment-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid #232733; break-inside: avoid; font-size: 13px; }
+.augment-desc { white-space: pre-line; }

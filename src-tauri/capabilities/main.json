@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Main window: read client status, toggle, move and reset the overlay, send the pinned comp, the League champ select helper, TFT item recipes, and installing signed updates.",
+  "description": "Main window: read client status, toggle, move and reset the overlay, send the pinned comp, the League champ select helper, TFT item recipes, the TFT item and augment tier list, and installing signed updates.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -14,6 +14,7 @@
     "allow-get-client-images",
     "allow-import-rune-page",
     "allow-get-tft-recipes",
+    "allow-get-tft-tiers",
     "allow-check-for-update",
     "allow-install-update"
   ]

@@ -2,6 +2,7 @@ mod champ;
 mod ingame;
 mod league;
 mod opgg;
+mod opgg_tft;
 mod overlay;
 mod tft_items;
 mod updater;
@@ -60,6 +61,7 @@ use champ::{ChampRunes, ImportResult, RunePageInput};
 use ingame::{BuildCard, RememberedPick};
 use league::{Credentials, Lcu, LeagueStatus, OverlayContent};
 use opgg::{ItemBuild, OpggClient};
+use opgg_tft::{TftTiers, TftTiersClient};
 use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
@@ -75,6 +77,7 @@ struct AppState {
     opgg: OpggClient,
     images: Mutex<HashMap<String, String>>,
     tft_items: TftItemsClient,
+    tft_tiers: TftTiersClient,
     /// Your champion from champ select, kept in memory until the game is over.
     last_pick: Mutex<Option<RememberedPick>>,
     /// The last build card, so showing the overlay again doesn't refetch it.
@@ -93,6 +96,7 @@ impl AppState {
             opgg: OpggClient::new().expect("TLS setup for OP.GG"),
             images: Mutex::default(),
             tft_items: TftItemsClient::new().expect("TLS setup for Community Dragon"),
+            tft_tiers: TftTiersClient::new(),
             last_pick: Mutex::default(),
             card: Mutex::default(),
         }
@@ -339,6 +343,16 @@ async fn get_tft_recipes(
     state.tft_items.recipes(&app, refresh).await
 }
 
+/// TFT item tiers and the augment list, from OP.GG (saved for 12 hours).
+#[tauri::command]
+async fn get_tft_tiers(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    refresh: bool,
+) -> Result<TftTiers, String> {
+    state.tft_tiers.tiers(&app, &state.opgg, refresh).await
+}
+
 #[tauri::command]
 fn toggle_overlay(app: AppHandle) -> Result<bool, String> {
     toggle_overlay_window(&app).map_err(|e| e.to_string())
@@ -517,6 +531,7 @@ pub fn run() {
             get_client_images,
             import_rune_page,
             get_tft_recipes,
+            get_tft_tiers,
             updater::check_for_update,
             updater::install_update
         ])

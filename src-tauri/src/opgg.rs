@@ -140,7 +140,14 @@ impl OpggClient {
         Err(last_err)
     }
 
-    async fn call_tool(&self, tool: &str, args: Value) -> Result<Value, String> {
+    pub(crate) async fn call_tool(&self, tool: &str, mut args: Value) -> Result<Value, String> {
+        // OP.GG asks callers to say which app is calling.
+        if let Some(obj) = args.as_object_mut() {
+            obj.insert(
+                "client_app".into(),
+                json!(concat!("Overylay/", env!("CARGO_PKG_VERSION"))),
+            );
+        }
         for attempt in 0..2 {
             let session = self.session_id().await?;
             let res = self
@@ -170,6 +177,30 @@ impl OpggClient {
             return tool_result(&body);
         }
         Err("Could not open a session with OP.GG.".into())
+    }
+
+    /// The allowed values of one argument of one tool, from the server's tool list.
+    /// TFT tools list the current set's champions this way.
+    pub(crate) async fn tool_arg_values(
+        &self,
+        tool: &str,
+        arg: &str,
+    ) -> Result<Vec<String>, String> {
+        let session = self.session_id().await?;
+        let res = self
+            .post(
+                Some(&session),
+                json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }),
+            )
+            .await?;
+        if !res.status().is_success() {
+            *self.session.lock().await = None;
+            return Err(format!("OP.GG returned HTTP {}", res.status()));
+        }
+        let body = res.text().await.map_err(|e| e.to_string())?;
+        let envelope = rpc_envelope(&body).ok_or("OP.GG sent a reply we couldn't read.")?;
+        tool_arg_enum(&envelope, tool, arg)
+            .ok_or_else(|| format!("OP.GG doesn't list the {tool} tool any more."))
     }
 
     async fn session_id(&self) -> Result<String, String> {
@@ -227,17 +258,35 @@ impl OpggClient {
     }
 }
 
+/// The JSON-RPC reply, whether it came as plain JSON or as server-sent events.
+fn rpc_envelope(body: &str) -> Option<Value> {
+    serde_json::from_str(body.trim()).ok().or_else(|| {
+        body.lines()
+            .filter_map(|l| l.strip_prefix("data:"))
+            .filter_map(|d| serde_json::from_str::<Value>(d.trim()).ok())
+            .find(|v| v.get("result").is_some() || v.get("error").is_some())
+    })
+}
+
+/// `tools/list` reply → the `enum` of one tool's argument.
+fn tool_arg_enum(envelope: &Value, tool: &str, arg: &str) -> Option<Vec<String>> {
+    let tools = envelope.pointer("/result/tools")?.as_array()?;
+    let found = tools
+        .iter()
+        .find(|t| t.get("name").and_then(Value::as_str) == Some(tool))?;
+    let values: Vec<String> = found
+        .pointer(&format!("/inputSchema/properties/{arg}/enum"))?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(String::from)
+        .collect();
+    (!values.is_empty()).then_some(values)
+}
+
 /// Pulls the tool's text out of a JSON-RPC reply (plain JSON or server-sent events).
 fn tool_result(body: &str) -> Result<Value, String> {
-    let envelope: Value = serde_json::from_str(body.trim())
-        .ok()
-        .or_else(|| {
-            body.lines()
-                .filter_map(|l| l.strip_prefix("data:"))
-                .filter_map(|d| serde_json::from_str::<Value>(d.trim()).ok())
-                .find(|v| v.get("result").is_some() || v.get("error").is_some())
-        })
-        .ok_or("OP.GG sent a reply we couldn't read.")?;
+    let envelope = rpc_envelope(body).ok_or("OP.GG sent a reply we couldn't read.")?;
 
     if let Some(err) = envelope.get("error") {
         let msg = err
@@ -586,6 +635,23 @@ LolGetChampionAnalysis("AHRI","MID",Data(Summary(103,AverageStats(5492859,0.52))
         assert_eq!(tool_result(&sse).unwrap()["champion"], "AHRI");
         let err = r#"{"jsonrpc":"2.0","id":2,"error":{"code":-1,"message":"bad champion"}}"#;
         assert!(tool_result(err).unwrap_err().contains("bad champion"));
+    }
+
+    #[test]
+    fn reads_a_tool_argument_list() {
+        let env: Value = serde_json::from_str(
+            r#"{"result":{"tools":[
+                {"name":"other","inputSchema":{"properties":{"champion_id":{"enum":["X"]}}}},
+                {"name":"tft_get_champion_item_build","inputSchema":{"properties":{"champion_id":{"enum":["A","B"]}}}}
+            ]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            tool_arg_enum(&env, "tft_get_champion_item_build", "champion_id").unwrap(),
+            ["A", "B"]
+        );
+        assert!(tool_arg_enum(&env, "missing", "champion_id").is_none());
+        assert!(tool_arg_enum(&env, "other", "lang").is_none());
     }
 
     #[test]

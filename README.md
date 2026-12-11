@@ -12,6 +12,7 @@ The full list, grouped by game and with every hotkey, is in **[FEATURES.md](FEAT
 - **In-game League build:** once a League game starts, **Ctrl+Shift+O** shows your item build (starting items, core, boots, later items, skill order) instead of TFT comps. It uses the champion you locked in champ select, or asks the client if you started Overylay mid-game. Items you've already bought are dimmed with a tick.
 - **Overlay:** pin one comp and press **Ctrl+Shift+O** to show it on top of the game. The overlay is click-through, so it never steals your mouse. Run the game in **borderless** or **windowed** mode; exclusive fullscreen hides other windows.
 - **TFT item recipes:** the **TFT items** tab shows the current set's item combinations (component + component = item) as a grid and a list. Tick **Show the recipe grid on the overlay** to keep the grid on the overlay during TFT games, under your pinned comp. It follows new sets on its own.
+- **TFT item tier list and augments:** the **TFT items** tab also has **Item tiers** (S, A, B and C for craftable items, artifacts, emblems and support items, ranked by average placement in OP.GG's ranked games) and **Augments** (every augment in the set by Silver, Gold and Prismatic, with search). Main window only, never on the overlay.
 - **Move the overlay:** press **Ctrl+Shift+M** (or **Move overlay** in the main window) to drag it anywhere and resize it from the bottom-right corner. Press **Done**, Enter or Esc to finish. Overylay remembers the spot, pulls the overlay back on screen if a monitor is unplugged, and **Reset** puts it back where it started.
 
 ## Staying within Riot's rules
@@ -23,6 +24,7 @@ The app only uses what Riot officially exposes on your own PC, and never reads g
 | Client phase and mode | League Client API on `127.0.0.1` |
 | Champ select pick, recommended runes and spells, rune import, item/rune/champion names and icons | League Client API on `127.0.0.1` (Riot's own recommendations) |
 | TFT item recipes and icons | [Community Dragon](https://www.communitydragon.org/) (`raw.communitydragon.org`), which republishes the game's own TFT data files each patch |
+| TFT item tiers (average placement) and the augment list | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`). No augment stats, and no win rates for Legends or Legend augments ([Riot's TFT policy](https://support-developer.riotgames.com/hc/en-us/articles/22698732381587-Teamfight-Tactics)) |
 | Item build and skill order | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`), optional |
 | Your champion in a game you joined before opening Overylay | League Client API on `127.0.0.1` |
 | Which items you've bought (your own inventory only) | Live Client Data API on `127.0.0.1:2999` |

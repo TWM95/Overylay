@@ -145,3 +145,36 @@ export interface TftRecipes {
   /** True when this is an older saved copy because the refresh failed. */
   stale: boolean;
 }
+
+/** Mirrors `ItemTier` in src-tauri/src/opgg_tft.rs. */
+export interface TftItemTier {
+  apiName: string;
+  name: string;
+  /** `core` (craftable), `artifact`, `emblem` or `support`. */
+  category: string;
+  /** Component names, for craftable items. */
+  components: string[];
+  tier: "S" | "A" | "B" | "C";
+  avgPlacement: number;
+  /** 0 to 1. */
+  top4Rate: number;
+  games: number;
+}
+
+export interface TftAugment {
+  apiName: string;
+  name: string;
+  desc: string;
+  rarity: "silver" | "gold" | "prismatic";
+}
+
+/** TFT item tiers and the augment list, from OP.GG. */
+export interface TftTiers {
+  patch: string;
+  /** Best first within each category. */
+  items: TftItemTier[];
+  augments: TftAugment[];
+  games: number;
+  checkedAt: number;
+  stale: boolean;
+}
