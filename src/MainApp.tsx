@@ -5,11 +5,12 @@ import ChampSelect from "./ChampSelect";
 import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
 import MetaComps from "./MetaComps";
+import MatchHistory from "./MatchHistory";
 import { loadComps, loadPinnedId, newCompId, saveComps, savePinnedId } from "./comps";
 import { describeStatus } from "./status";
 import TftItems from "./TftItems";
 import UpdateBanner from "./UpdateBanner";
-import type { Comp, LeagueStatus } from "./types";
+import type { Comp, LeagueStatus, PostGame } from "./types";
 
 export default function MainApp() {
   const [status, setStatus] = useState<LeagueStatus | null>(null);
@@ -19,7 +20,8 @@ export default function MainApp() {
   const [editing, setEditing] = useState<Comp | null>(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
   const [overlayMoving, setOverlayMoving] = useState(false);
-  const [tab, setTab] = useState<"tft" | "meta" | "items" | "league">("tft");
+  const [tab, setTab] = useState<"tft" | "meta" | "items" | "league" | "history">("tft");
+  const [postGame, setPostGame] = useState<PostGame | null>(null);
 
   // Jump to the League helper when a League champ select starts.
   const inLeagueChampSelect = status?.phase === "ChampSelect" && status.gameMode !== "TFT";
@@ -34,7 +36,16 @@ export default function MainApp() {
     const unStatus = listen<LeagueStatus>("league-status", (e) => setStatus(e.payload));
     const unVis = listen<boolean>("overlay-visibility", (e) => setOverlayVisible(e.payload));
     const unMove = listen<boolean>("overlay-move-mode", (e) => setOverlayMoving(e.payload));
+    invoke<PostGame | null>("get_post_game")
+      .then((g) => g && setPostGame(g))
+      .catch(() => {});
+    // A game just ended: show its summary.
+    const unPost = listen<PostGame>("post-game", (e) => {
+      setPostGame(e.payload);
+      setTab("history");
+    });
     return () => {
+      unPost.then((f) => f());
       unStatus.then((f) => f());
       unVis.then((f) => f());
       unMove.then((f) => f());
@@ -105,6 +116,9 @@ export default function MainApp() {
           <button className={tab === "league" ? "active" : ""} onClick={() => setTab("league")}>
             League champ select
           </button>
+          <button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>
+            Match history
+          </button>
         </nav>
         <span className={`status ${status?.clientRunning ? "on" : "off"}`}>{describeStatus(status)}</span>
         <button
@@ -142,7 +156,18 @@ export default function MainApp() {
 
       <UpdateBanner />
 
-      {tab === "league" ? (
+      {tab === "history" ? (
+        <main className="content">
+          <MatchHistory
+            status={status}
+            postGame={postGame}
+            onDismiss={() => {
+              setPostGame(null);
+              invoke("dismiss_post_game").catch(() => {});
+            }}
+          />
+        </main>
+      ) : tab === "league" ? (
         <main className="content">
           <ChampSelect status={status} />
         </main>

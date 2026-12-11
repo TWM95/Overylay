@@ -206,3 +206,69 @@ export interface MetaStage {
   level: number | null;
   units: string[];
 }
+
+/** Mirrors src-tauri/src/history.rs. Icons are data: URLs, or "" if missing. */
+export interface Named {
+  name: string;
+  icon: string;
+}
+
+export interface LeagueGame {
+  gameId: string;
+  queue: string;
+  /** Unix milliseconds. */
+  playedAt: number;
+  durationSecs: number;
+  result: "win" | "loss" | "remake";
+  championId: number;
+  champion: Named;
+  level: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  cs: number;
+  gold: number;
+  damage: number;
+  vision: number;
+  itemIds: number[];
+  items: Named[];
+}
+
+export interface TftUnit {
+  apiName: string;
+  name: string;
+  icon: string;
+  stars: number;
+  rarity: number;
+  items: Named[];
+}
+
+export interface TftTrait {
+  apiName: string;
+  name: string;
+  icon: string;
+  units: number;
+  /** 1 bronze, 2 silver, 3 gold, 4 prismatic. */
+  style: number;
+}
+
+export interface TftGame {
+  gameId: string;
+  queue: string;
+  playedAt: number;
+  durationSecs: number;
+  placement: number;
+  level: number;
+  setNumber: number;
+  units: TftUnit[];
+  traits: TftTrait[];
+}
+
+export interface MatchHistory {
+  league: LeagueGame[];
+  tft: TftGame[];
+  leagueError: string | null;
+  tftError: string | null;
+}
+
+export type PostGame = ({ kind: "league" } & LeagueGame) | ({ kind: "tft" } & TftGame);
