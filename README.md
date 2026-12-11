@@ -8,12 +8,13 @@ The full list, grouped by game and with every hotkey, is in **[FEATURES.md](FEAT
 
 - **Client detection:** finds the running League client and shows the current phase (lobby, queue, champ select, in game) and mode (TFT or League).
 - **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC.
-- **League champ select helper:** when you lock in a champion, the **League champ select** tab shows Riot's recommended runes and summoner spells, a popular item build and skill order, and an **Import runes** button that saves the page into your client.
+- **League champ select helper:** when you lock in a champion, the **League champ select** tab shows Riot's recommended runes and summoner spells, a popular item build and skill order, an **Import runes** button that saves the page into your client, and an **Import items** button that puts the item build in the in-game shop as an item set (optionally automatic when you lock in).
 - **In-game League build:** once a League game starts, **Ctrl+Shift+O** shows your item build (starting items, core, boots, later items, skill order) instead of TFT comps. It uses the champion you locked in champ select, or asks the client if you started Overylay mid-game. Items you've already bought are dimmed with a tick.
 - **Overlay:** pin one comp and press **Ctrl+Shift+O** to show it on top of the game. The overlay is click-through, so it never steals your mouse. Run the game in **borderless** or **windowed** mode; exclusive fullscreen hides other windows.
 - **TFT item recipes:** the **TFT items** tab shows the current set's item combinations (component + component = item) as a grid and a list. Tick **Show the recipe grid on the overlay** to keep the grid on the overlay during TFT games, under your pinned comp. It follows new sets on its own.
 - **TFT item tier list and augments:** the **TFT items** tab also has **Item tiers** (S, A, B and C for craftable items, artifacts, emblems and support items, ranked by average placement in OP.GG's ranked games) and **Augments** (every augment in the set by Silver, Gold and Prismatic, with search). Main window only, never on the overlay.
 - **Move the overlay:** press **Ctrl+Shift+M** (or **Move overlay** in the main window) to drag it anywhere and resize it from the bottom-right corner. Press **Done**, Enter or Esc to finish. Overylay remembers the spot, pulls the overlay back on screen if a monitor is unplugged, and **Reset** puts it back where it started.
+- **Match history and post-game review:** the **Match history** tab lists your last 20 League games (champion, result, KDA, CS, items) and TFT games (placement, final comp, traits, items). When a game ends, the tab opens with a summary of it compared with your usual numbers. It reads the League client's own history, so no Riot API key is needed.
 
 ## Staying within Riot's rules
 
@@ -22,12 +23,13 @@ The app only uses what Riot officially exposes on your own PC, and never reads g
 | Data | Source |
 | --- | --- |
 | Client phase and mode | League Client API on `127.0.0.1` |
-| Champ select pick, recommended runes and spells, rune import, item/rune/champion names and icons | League Client API on `127.0.0.1` (Riot's own recommendations) |
+| Champ select pick, recommended runes and spells, rune and item set import, item/rune/champion names and icons | League Client API on `127.0.0.1` (Riot's own recommendations) |
 | TFT item recipes and icons | [Community Dragon](https://www.communitydragon.org/) (`raw.communitydragon.org`), which republishes the game's own TFT data files each patch |
 | TFT item tiers (average placement) and the augment list | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`). No augment stats, and no win rates for Legends or Legend augments ([Riot's TFT policy](https://support-developer.riotgames.com/hc/en-us/articles/22698732381587-Teamfight-Tactics)) |
 | Item build and skill order | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`), optional |
 | Your champion in a game you joined before opening Overylay | League Client API on `127.0.0.1` |
 | Which items you've bought (your own inventory only) | Live Client Data API on `127.0.0.1:2999` |
+| Your match history and post-game summary (your own row only, no MMR or rank estimates) | League Client API on `127.0.0.1` (the client's own match history, no Riot API key) |
 
 In League games the overlay shows the same pre-game build you saw in champ select, plus which of those items you already own. It never shows anything about other players.
 
@@ -43,7 +45,7 @@ In game, TFT overlays may only show static guides you picked before the game. No
 - Client credentials are read from the running client each time and never stored.
 - Strict content security policy: the UI can load only its own bundled files.
 - The UI can call only the backend commands listed in `src-tauri/build.rs`, and only from the main window. Client images can only be read from the client's `/lol-game-data/assets/` folder.
-- Importing runes never overwrites one of your own pages without asking. It reuses the page named `Overylay: …` if there is one, otherwise uses a free slot, otherwise asks before replacing your current page. The overlay window can only listen for events, read the client status, and read the in-game build card and your items, and read the TFT item recipes. See `src-tauri/capabilities/`.
+- Importing runes never overwrites one of your own pages without asking. It reuses the page named `Overylay: …` if there is one, otherwise uses a free slot, otherwise asks before replacing your current page. Importing items only ever adds or replaces the app's own item set for that champion (tagged by its id, named `Overylay: …`); every other item set is saved back unchanged, and nothing is saved if the client's list can't be read. The overlay window can only listen for events, read the client status, and read the in-game build card and your items, and read the TFT item recipes. See `src-tauri/capabilities/`.
 - Tauri is pinned to 2.11.1 or newer (fixes CVE-2026-42184). Dependabot opens weekly update PRs and CI fails on high-severity `npm audit` findings.
 
 ## Sharing with friends
@@ -157,6 +159,7 @@ npm install
 | `src/` | React UI. `MainApp.tsx` is the main window, `Overlay.tsx` the overlay. |
 | `src-tauri/src/league.rs` | Finds the client and reads its phase. |
 | `src-tauri/src/champ.rs` | Champ select pick, Riot's recommended runes, rune import. |
+| `src-tauri/src/item_sets.rs` | Saves the item build as an item set in the client. |
 | `src-tauri/src/opgg.rs` | Item builds from OP.GG. |
 | `src-tauri/src/ingame.rs` | The League build card in the overlay, and your bought items. |
 | `src/BuildCard.tsx` | The League build card in the overlay. |
