@@ -1,12 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Main window: read client status, toggle the overlay, send the pinned comp, the League champ select helper, and installing signed updates.",
+  "description": "Main window: read client status, toggle, move and reset the overlay, send the pinned comp, the League champ select helper, and installing signed updates.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "allow-get-league-status",
     "allow-toggle-overlay",
+    "allow-set-overlay-move-mode",
+    "allow-reset-overlay-layout",
     "allow-get-champ-runes",
     "allow-get-item-build",
     "allow-get-client-images",

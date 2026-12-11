@@ -1,12 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "overlay-window",
-  "description": "Overlay window: only listens for events. It cannot call any app command.",
+  "description": "Overlay window: listens for events. In move mode it can drag and resize itself, leave move mode, and reset its position. It cannot call any other app command.",
   "windows": [
     "overlay"
   ],
   "permissions": [
     "core:event:allow-listen",
-    "core:event:allow-unlisten"
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "allow-set-overlay-move-mode",
+    "allow-reset-overlay-layout"
   ]
 }

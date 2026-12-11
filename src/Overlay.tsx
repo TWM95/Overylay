@@ -1,29 +1,92 @@
 import { useEffect, useState } from "react";
+import type { MouseEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import CompCard from "./CompCard";
 import { loadComps, loadPinnedId } from "./comps";
 import type { Comp } from "./types";
+
+/** The card is designed at this width. Wider or narrower windows scale it up or down. */
+const BASE_WIDTH = 320;
 
 function initialPinned(): Comp | null {
   const id = loadPinnedId();
   return loadComps().find((c) => c.id === id) ?? null;
 }
 
-/** Transparent, click-through window. Shows only the comp you pinned. */
+function cardZoom() {
+  return Math.min(3, Math.max(0.6, window.innerWidth / BASE_WIDTH));
+}
+
+function stopMoving() {
+  invoke("set_overlay_move_mode", { enabled: false }).catch(() => {});
+}
+
+/**
+ * Transparent, click-through window. Shows only the comp you pinned.
+ * In move mode (Ctrl+Shift+M) it takes the mouse so you can drag and resize it.
+ */
 export default function Overlay() {
   const [comp, setComp] = useState<Comp | null>(initialPinned);
+  const [moving, setMoving] = useState(false);
+  const [zoom, setZoom] = useState(cardZoom);
 
   useEffect(() => {
-    const un = listen<Comp | null>("pinned-comp", (e) => setComp(e.payload));
+    const unComp = listen<Comp | null>("pinned-comp", (e) => setComp(e.payload));
+    const unMove = listen<boolean>("overlay-move-mode", (e) => setMoving(e.payload));
+    const onResize = () => setZoom(cardZoom());
+    window.addEventListener("resize", onResize);
     return () => {
-      un.then((f) => f());
+      unComp.then((f) => f());
+      unMove.then((f) => f());
+      window.removeEventListener("resize", onResize);
     };
   }, []);
 
+  // Enter or Escape finishes moving.
+  useEffect(() => {
+    if (!moving) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === "Enter") stopMoving();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moving]);
+
+  function drag(e: MouseEvent) {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    getCurrentWindow()
+      .startDragging()
+      .catch(() => {});
+  }
+
+  function resize(e: MouseEvent) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    getCurrentWindow()
+      .startResizeDragging("SouthEast")
+      .catch(() => {});
+  }
+
   return (
-    <div className="overlay">
-      {comp ? <CompCard comp={comp} compact /> : <p className="muted">No comp pinned. Pin one in the main window.</p>}
-      <p className="overlay-hint">Ctrl+Shift+O to hide</p>
+    <div className={moving ? "overlay moving" : "overlay"} onMouseDown={moving ? drag : undefined}>
+      {moving && (
+        <div className="move-bar">
+          <span>Drag to move. Drag the corner to resize.</span>
+          <span className="move-actions">
+            <button onClick={() => invoke("reset_overlay_layout").catch(() => {})}>Reset</button>
+            <button className="primary" onClick={stopMoving}>
+              Done
+            </button>
+          </span>
+        </div>
+      )}
+      <div className="overlay-content" style={{ zoom }}>
+        {comp ? <CompCard comp={comp} compact /> : <p className="muted">No comp pinned. Pin one in the main window.</p>}
+        <p className="overlay-hint">Ctrl+Shift+O to hide · Ctrl+Shift+M to move</p>
+      </div>
+      {moving && <div className="resize-grip" onMouseDown={resize} title="Drag to resize" />}
     </div>
   );
 }
