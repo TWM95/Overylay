@@ -216,7 +216,15 @@ fn hide_overlay(app: &AppHandle) -> tauri::Result<()> {
 fn start_league_watcher(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let http = app.state::<AppState>().lcu_http.clone();
-        let mut sys = sysinfo::System::new();
+        let mut sys = match sysinfo::System::new() {
+            Ok(sys) => sys,
+            Err(e) => {
+                eprintln!(
+                    "Can't read the process list, so the League client won't be found: {e:?}"
+                );
+                return;
+            }
+        };
         let mut tick = tokio::time::interval(Duration::from_secs(2));
         loop {
             tick.tick().await;
