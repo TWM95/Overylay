@@ -57,13 +57,19 @@ export default function MainApp() {
   }
 
   const inGame = status?.phase === "InProgress";
+  // Mirrors comp_overlay_allowed in src-tauri/src/lib.rs.
+  const overlayAllowed = !status?.gameMode || status.gameMode === "TFT";
 
   return (
     <div className="app">
       <header className="topbar">
         <strong>Overylay</strong>
         <span className={`status ${status?.clientRunning ? "on" : "off"}`}>{describeStatus(status)}</span>
-        <button onClick={() => invoke<boolean>("toggle_overlay").then(setOverlayVisible)}>
+        <button
+          disabled={!overlayAllowed}
+          title={overlayAllowed ? undefined : "Comp cards are TFT-only, so the overlay is off in League lobbies and games."}
+          onClick={() => invoke<boolean>("toggle_overlay").then(setOverlayVisible)}
+        >
           {overlayVisible ? "Hide overlay" : "Show overlay"} <kbd>Ctrl+Shift+O</kbd>
         </button>
       </header>

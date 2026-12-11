@@ -27,7 +27,8 @@ button {
   padding: 6px 12px;
   cursor: pointer;
 }
-button:hover { border-color: var(--accent); }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.danger:hover { border-color: var(--danger); color: var(--danger); }
 kbd { font-size: 11px; color: var(--muted); margin-left: 6px; }

@@ -1,5 +1,27 @@
 mod league;
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_mode(mode: Option<&str>) -> LeagueStatus {
+        LeagueStatus {
+            client_running: true,
+            game_mode: mode.map(String::from),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn overlay_only_in_tft_or_outside_games() {
+        assert!(comp_overlay_allowed(&LeagueStatus::default()));
+        assert!(comp_overlay_allowed(&with_mode(None)));
+        assert!(comp_overlay_allowed(&with_mode(Some("TFT"))));
+        assert!(!comp_overlay_allowed(&with_mode(Some("CLASSIC"))));
+        assert!(!comp_overlay_allowed(&with_mode(Some("ARAM"))));
+    }
+}
+
 use league::LeagueStatus;
 use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -25,7 +47,8 @@ fn toggle_overlay_window(app: &AppHandle) -> tauri::Result<bool> {
     let Some(overlay) = app.get_webview_window("overlay") else {
         return Ok(false);
     };
-    let show = !overlay.is_visible()?;
+    let show = !overlay.is_visible()?
+        && comp_overlay_allowed(&app.state::<AppState>().status.lock().unwrap());
     if show {
         overlay.show()?;
         // Clicks pass through to the game so the overlay never steals input.
@@ -35,6 +58,22 @@ fn toggle_overlay_window(app: &AppHandle) -> tauri::Result<bool> {
     }
     app.emit("overlay-visibility", show)?;
     Ok(show)
+}
+
+/// Comp cards are TFT-only, so the overlay stays hidden in League lobbies and games.
+/// With no lobby or game (or no client), it can still be shown as a preview.
+fn comp_overlay_allowed(status: &LeagueStatus) -> bool {
+    status.game_mode.as_deref().is_none_or(|mode| mode == "TFT")
+}
+
+fn hide_overlay(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(overlay) = app.get_webview_window("overlay")
+        && overlay.is_visible()?
+    {
+        overlay.hide()?;
+        app.emit("overlay-visibility", false)?;
+    }
+    Ok(())
 }
 
 /// Polls the League client every 2 seconds and emits `league-status` on change.
@@ -63,6 +102,9 @@ fn start_league_watcher(app: AppHandle) {
                 changed
             };
             if changed {
+                if !comp_overlay_allowed(&status) {
+                    let _ = hide_overlay(&app);
+                }
                 let _ = app.emit("league-status", status);
             }
         }
