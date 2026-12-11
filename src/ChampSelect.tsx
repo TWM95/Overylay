@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { loadOnline, saveOnline } from "./settings";
-import type { ChampRunes, ImportResult, ItemBuild, ItemSet, LeagueStatus, RunePage } from "./types";
+import { loadAutoImportItems, loadOnline, saveAutoImportItems, saveOnline } from "./settings";
+import type { ChampRunes, ImportResult, ItemBuild, ItemSet, ItemSetResult, LeagueStatus, RunePage } from "./types";
 
 const POSITIONS: Record<string, string> = {
   top: "Top",
@@ -66,6 +66,11 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
   const [importing, setImporting] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [confirmReplace, setConfirmReplace] = useState<string | null>(null);
+  const [autoItems, setAutoItems] = useState(loadAutoImportItems);
+  const [importingItems, setImportingItems] = useState(false);
+  const [itemsMsg, setItemsMsg] = useState<string | null>(null);
+  /** The build that was last auto-imported, so it only happens once per lock-in. */
+  const autoImported = useRef<string | null>(null);
 
   // Riot's recommended runes for the locked champion.
   useEffect(() => {
@@ -88,6 +93,7 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
   useEffect(() => {
     setItems(null);
     setItemsError(null);
+    setItemsMsg(null);
     if (!championId || !online) return;
     let cancelled = false;
     setItemsLoading(true);
@@ -119,6 +125,47 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
     setOnline(next);
     saveOnline(next);
   }
+
+  function toggleAutoItems() {
+    const next = !autoItems;
+    setAutoItems(next);
+    saveAutoImportItems(next);
+  }
+
+  async function importItems(auto: boolean) {
+    if (!items || !runes) return;
+    setImportingItems(true);
+    setItemsMsg(null);
+    try {
+      const result = await invoke<ItemSetResult>("import_item_set", {
+        set: {
+          championId: runes.champion.id,
+          championName: runes.champion.name,
+          mapId,
+          starter: items.starter?.ids ?? [],
+          core: items.core?.ids ?? [],
+          boots: items.boots?.ids ?? [],
+          later: items.situational.map((s) => s.ids[0]).filter((id) => id != null),
+          skillPriority: items.skillPriority,
+        },
+      });
+      const how = auto ? "Imported automatically" : result.replaced ? "Updated" : "Done";
+      setItemsMsg(`${how}. Find "${result.setName}" in the in-game shop (press P), under Item Sets.`);
+    } catch (e) {
+      setItemsMsg(`Couldn't import items: ${String(e)}`);
+    } finally {
+      setImportingItems(false);
+    }
+  }
+
+  // Optional: import the item set by itself once the build loads after you lock in.
+  useEffect(() => {
+    if (!autoItems || !items || !runes || runes.champion.id !== championId) return;
+    const key = `${championId}|${position}|${gameMode}|${mapId}`;
+    if (autoImported.current === key) return;
+    autoImported.current = key;
+    void importItems(true);
+  }, [autoItems, items, runes, championId, position, gameMode, mapId]);
 
   async function importPage(replaceCurrent: boolean) {
     if (!page || !runes) return;
@@ -156,8 +203,8 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
         <h2>Champ select helper</h2>
         <p className="muted">
           Join a League game (Draft, Ranked, Blind or ARAM). When you lock in a champion, this page shows Riot's
-          recommended runes and summoner spells, a popular item build, and a button to import the runes into your
-          client.
+          recommended runes and summoner spells, a popular item build, and buttons to import the runes and items into
+          your client.
         </p>
       </div>
     );
@@ -297,6 +344,24 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
                 <span className="skills">{items.skillPriority.join(" > ")}</span>
               </div>
             )}
+            <div className="row">
+              <button
+                className="primary"
+                disabled={importingItems || !runes}
+                onClick={() => importItems(false)}
+              >
+                {importingItems ? "Importing…" : "Import items"}
+              </button>
+              <label className="small toggle">
+                <input type="checkbox" checked={autoItems} onChange={toggleAutoItems} /> Import automatically when I
+                lock in
+              </label>
+            </div>
+            {itemsMsg && <p className="small">{itemsMsg}</p>}
+            <p className="muted small">
+              Saved as an item set named "Overylay: {runes?.champion.name ?? "champion"}". Your own item sets are never
+              changed.
+            </p>
             <p className="muted small">
               Source: OP.GG
               {items.games ? `, ${items.games.toLocaleString()} games` : ""}

@@ -1,5 +1,6 @@
 mod champ;
 mod ingame;
+mod item_sets;
 mod league;
 mod opgg;
 mod overlay;
@@ -59,6 +60,7 @@ mod tests {
 
 use champ::{ChampRunes, ImportResult, RunePageInput};
 use ingame::{BuildCard, RememberedPick};
+use item_sets::{ItemSetInput, ItemSetResult};
 use league::{Credentials, Lcu, LeagueStatus, OverlayContent};
 use opgg::{ItemBuild, OpggClient};
 use std::{collections::HashMap, sync::Mutex, time::Duration};
@@ -333,6 +335,21 @@ async fn import_rune_page(
     champ::import_rune_page(&lcu, &page, replace_current).await
 }
 
+/// Saves the item build as an item set in the client, for the in-game shop.
+/// Only ever replaces this app's own set for that champion.
+#[tauri::command]
+async fn import_item_set(
+    state: State<'_, AppState>,
+    set: ItemSetInput,
+) -> Result<ItemSetResult, String> {
+    let creds = state.creds()?;
+    let lcu = Lcu {
+        http: &state.lcu_http,
+        creds: &creds,
+    };
+    item_sets::import_item_set(&lcu, &set).await
+}
+
 /// The current TFT set's item recipes, from Community Dragon (saved for 12 hours).
 #[tauri::command]
 async fn get_tft_recipes(
@@ -529,6 +546,7 @@ pub fn run() {
             get_owned_items,
             get_client_images,
             import_rune_page,
+            import_item_set,
             get_tft_recipes,
             get_tft_meta_comps,
             updater::check_for_update,

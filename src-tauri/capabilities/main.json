@@ -13,6 +13,7 @@
     "allow-get-item-build",
     "allow-get-client-images",
     "allow-import-rune-page",
+    "allow-import-item-set",
     "allow-get-tft-recipes",
     "allow-get-tft-meta-comps",
     "allow-check-for-update",

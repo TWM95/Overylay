@@ -30,7 +30,9 @@ The hotkeys work even while the game is focused. Set the game's **Window Mode** 
   - Riot's recommended **runes** and **summoner spells** for your champion and role (some champions have more than one page to choose from).
   - A popular **item build** (starting items, core items, boots and later items) and **skill order**, from OP.GG.
 - **One-click rune import.** Press **Import runes** to save the page into your League client. It never overwrites one of your own rune pages without asking first. Summoner spells aren't changed; set those in the client yourself.
-- **OP.GG switch.** Untick **Get items from OP.GG (online)** in the champ select tab if you'd rather the app stayed offline. Runes and spells still work, because they come from your League client.
+- **One-click item set import.** Press **Import items** under the item build to save it into your League client as an item set named after your champion, like **Overylay: Ahri**. In game, open the shop (**P**) and pick it under **Item Sets** to see your starting items, core items (with the skill order), boots and later items. Importing again for the same champion updates that set instead of adding another one. Your own item sets are never changed or deleted.
+- **Automatic item import (optional).** Tick **Import automatically when I lock in** next to the **Import items** button and the item set is saved by itself every time you lock in a champion. It's off until you turn it on.
+- **OP.GG switch.** Untick **Get items from OP.GG (online)** in the champ select tab if you'd rather the app stayed offline. Runes and spells still work, because they come from your League client. Item import needs this switch on, because the items come from OP.GG.
 - **In-game build card.** Once your League game starts, press **Ctrl+Shift+O** to see the same item build and skill order on top of the game. Items you've already bought are dimmed with a tick. It works even if you opened Overylay after the game had started.
 - **Only about you.** The overlay never shows anything about other players.
 
