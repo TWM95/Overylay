@@ -30,25 +30,105 @@ In game, TFT overlays may only show static guides you picked before the game. No
 
 ## Setup (Windows)
 
-1. Install [Node.js 22+](https://nodejs.org), [Rust](https://rustup.rs), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) (Microsoft C++ Build Tools; WebView2 is already on Windows 10/11).
-2. Install and fetch Riot's local root certificate once:
+You only do steps 1 to 4 once. After that, step 5 is all you need to start the app.
 
-   ```sh
-   npm install
-   npm run fetch-cert
-   ```
+None of the commands below need admin rights. The installers in step 1 may show a Windows "Do you want to allow this app to make changes" prompt, so click **Yes** there.
 
-3. Run in development:
+### 1. Install the tools
 
-   ```sh
-   npm run tauri dev
-   ```
+Install these in order, using the default options unless noted:
 
-4. Build an installer (written to `src-tauri/target/release/bundle/nsis/`):
+| Tool | Download | Notes |
+| --- | --- | --- |
+| Git | [git-scm.com/download/win](https://git-scm.com/download/win) | Used to download this repo. |
+| Microsoft C++ Build Tools | [visualstudio.microsoft.com/visual-cpp-build-tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) | In the installer, tick **Desktop development with C++**, then Install. It's a large download. |
+| Rust | [rustup.rs](https://rustup.rs) | Download `rustup-init.exe`, run it, and press **Enter** to accept the defaults. |
+| Node.js (LTS) | [nodejs.org](https://nodejs.org) | Pick the **LTS** version. |
 
-   ```sh
-   npm run tauri build
-   ```
+WebView2 is already part of Windows 10 and 11, so you don't need to install it.
+
+**Restart your PC** after installing everything so Windows picks up the new tools.
+
+### 2. Open a terminal
+
+Press the **Windows key**, type **Terminal**, and open it. On older Windows 10 you can open **PowerShell** instead. Everything below is typed into this window, pressing **Enter** after each line.
+
+Check that the tools are installed:
+
+```powershell
+git --version
+node -v
+cargo -V
+```
+
+**Success:** each line prints a version number. If one says "not recognized", reinstall that tool and restart your PC.
+
+### 3. Download the code
+
+This puts the project in a folder called `Overylay` inside your Documents folder:
+
+```powershell
+cd $HOME\Documents
+git clone https://github.com/TWM95/Overylay.git
+cd Overylay
+```
+
+The repo is private, so the first time Git opens a browser window asking you to sign in to GitHub. Sign in and approve it.
+
+> **Until PR 1 is merged**, the app's code is on a branch. Run `git checkout feat/tauri-scaffold` once. After the merge you can skip this.
+
+**Success:** run `dir`. You should see files such as `package.json` and `README.md`, plus folders `src` and `src-tauri`.
+
+### 4. Install the app's packages and Riot's certificate
+
+Run these from the `Overylay` folder in the same terminal:
+
+```powershell
+npm install
+npm run fetch-cert
+```
+
+- `npm install` downloads the app's JavaScript packages. **Success:** it ends with a line like `added 26 packages`.
+- `npm run fetch-cert` downloads Riot's local security certificate, which lets the app confirm it's really talking to the League client. **Success:** it prints `Saved src-tauri/certs/riotgames.pem`.
+
+If PowerShell says **"running scripts is disabled on this system"**, run this once, answer `Y` if it asks, and then try again:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+### 5. Start the app
+
+Whenever you want to use the app, open Terminal and run:
+
+```powershell
+cd $HOME\Documents\Overylay
+npm run tauri dev
+```
+
+The first start compiles the app and takes **5 to 10 minutes**. Later starts take a few seconds.
+
+**Success:** the Overylay window opens. The top bar says "League client not running" until you open League. After that it shows your status, such as "In lobby · TFT". Leave the terminal open while you use the app, because closing it closes the app.
+
+Before you play, open the game's settings and set **Window Mode** to **Borderless**. If you don't, the overlay can't show on top of the game.
+
+### Optional: build a normal installer
+
+To install Overylay like a regular program with a Start menu entry, so you don't need the terminal, run:
+
+```powershell
+npm run tauri build
+```
+
+When it finishes, the installer is at `src-tauri\target\release\bundle\nsis\`. Double-click the `.exe` there to install it.
+
+### Updating later
+
+```powershell
+cd $HOME\Documents\Overylay
+git pull
+npm install
+```
 
 ## Project layout
 
