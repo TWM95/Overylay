@@ -19,6 +19,8 @@ fn main() {
             "reset_overlay_layout",
             "get_champ_runes",
             "get_item_build",
+            "get_game_build",
+            "get_owned_items",
             "get_client_images",
             "import_rune_page",
             "check_for_update",

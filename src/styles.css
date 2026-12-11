@@ -129,3 +129,23 @@ main.content { flex: 1; min-height: 0; }
 .update-banner { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: #1b2a45; border-bottom: 1px solid var(--accent); }
 .update-banner > span:first-child { flex: 1; }
 .update-error { color: var(--danger); }
+
+/* League build card in the overlay */
+.build-card {
+  background: rgba(16, 18, 24, 0.82); border-radius: 10px; padding: 10px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.build-card p { margin: 0; }
+.build-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.build-row { display: flex; align-items: center; gap: 8px; }
+.build-label { width: 38px; flex: none; color: var(--muted); font-size: 11px; }
+.build-items { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.build-items .item { gap: 4px; }
+.build-item { position: relative; display: inline-flex; }
+.build-item.owned .icon { opacity: 0.35; filter: grayscale(0.6); }
+.build-item .tick {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: #4ade80; font-weight: 700; font-size: 16px; text-shadow: 0 0 3px #000;
+}
+.build-card .skills { font-size: 13px; }
+.build-source { font-size: 10px; color: rgba(231, 233, 238, 0.55); }

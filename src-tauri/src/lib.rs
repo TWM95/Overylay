@@ -1,4 +1,5 @@
 mod champ;
+mod ingame;
 mod league;
 mod opgg;
 mod overlay;
@@ -16,18 +17,47 @@ mod tests {
         }
     }
 
+    fn in_phase(mode: &str, phase: &str) -> LeagueStatus {
+        LeagueStatus {
+            phase: Some(phase.into()),
+            ..with_mode(Some(mode))
+        }
+    }
+
     #[test]
-    fn overlay_only_in_tft_or_outside_games() {
-        assert!(comp_overlay_allowed(&LeagueStatus::default()));
-        assert!(comp_overlay_allowed(&with_mode(None)));
-        assert!(comp_overlay_allowed(&with_mode(Some("TFT"))));
-        assert!(!comp_overlay_allowed(&with_mode(Some("CLASSIC"))));
-        assert!(!comp_overlay_allowed(&with_mode(Some("ARAM"))));
+    fn comps_in_tft_or_outside_games() {
+        use OverlayContent::*;
+        assert_eq!(overlay_content(&LeagueStatus::default()), Some(Comps));
+        assert_eq!(overlay_content(&with_mode(None)), Some(Comps));
+        assert_eq!(overlay_content(&with_mode(Some("TFT"))), Some(Comps));
+        assert_eq!(overlay_content(&in_phase("TFT", "InProgress")), Some(Comps));
+    }
+
+    #[test]
+    fn build_only_once_a_league_game_starts() {
+        use OverlayContent::*;
+        assert_eq!(overlay_content(&with_mode(Some("CLASSIC"))), None);
+        assert_eq!(overlay_content(&in_phase("CLASSIC", "Lobby")), None);
+        assert_eq!(overlay_content(&in_phase("CLASSIC", "ChampSelect")), None);
+        assert_eq!(
+            overlay_content(&in_phase("CLASSIC", "GameStart")),
+            Some(Build)
+        );
+        assert_eq!(
+            overlay_content(&in_phase("CLASSIC", "InProgress")),
+            Some(Build)
+        );
+        assert_eq!(
+            overlay_content(&in_phase("ARAM", "InProgress")),
+            Some(Build)
+        );
+        assert_eq!(overlay_content(&in_phase("ARAM", "EndOfGame")), None);
     }
 }
 
 use champ::{ChampRunes, ImportResult, RunePageInput};
-use league::{Credentials, Lcu, LeagueStatus};
+use ingame::{BuildCard, RememberedPick};
+use league::{Credentials, Lcu, LeagueStatus, OverlayContent};
 use opgg::{ItemBuild, OpggClient};
 use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -42,7 +72,14 @@ struct AppState {
     lcu_http: reqwest::Client,
     opgg: OpggClient,
     images: Mutex<HashMap<String, String>>,
+    /// Your champion from champ select, kept in memory until the game is over.
+    last_pick: Mutex<Option<RememberedPick>>,
+    /// The last build card, so showing the overlay again doesn't refetch it.
+    card: Mutex<Option<(CardKey, BuildCard)>>,
 }
+
+/// Champion, position, game mode, and whether online builds were on.
+type CardKey = (i64, String, String, bool);
 
 impl AppState {
     fn new() -> Self {
@@ -52,6 +89,8 @@ impl AppState {
             lcu_http: league::http_client().expect("riotgames.pem should parse"),
             opgg: OpggClient::new().expect("TLS setup for OP.GG"),
             images: Mutex::default(),
+            last_pick: Mutex::default(),
+            card: Mutex::default(),
         }
     }
 
@@ -61,6 +100,26 @@ impl AppState {
             .unwrap()
             .clone()
             .ok_or_else(|| "The League client isn't running.".into())
+    }
+
+    /// A client image as a `data:` URL, cached for the session. Empty if it can't be loaded.
+    async fn image(&self, lcu: &Lcu<'_>, path: &str) -> String {
+        if path.is_empty() {
+            return String::new();
+        }
+        if let Some(url) = self.images.lock().unwrap().get(path) {
+            return url.clone();
+        }
+        match champ::asset_data_url(lcu, path).await {
+            Ok(url) => {
+                self.images
+                    .lock()
+                    .unwrap()
+                    .insert(path.to_string(), url.clone());
+                url
+            }
+            Err(_) => String::new(),
+        }
     }
 }
 
@@ -93,25 +152,37 @@ async fn get_item_build(
     position: String,
     game_mode: String,
 ) -> Result<ItemBuild, String> {
-    let mode =
-        champ::opgg_game_mode(&game_mode).ok_or("OP.GG has no item builds for this game mode.")?;
     let creds = state.creds()?;
     let lcu = Lcu {
         http: &state.lcu_http,
         creds: &creds,
     };
     let champion = champ::champion(&lcu, champion_id).await?;
+    item_build(&state, &lcu, &champion, &position, &game_mode).await
+}
+
+/// OP.GG's build for a champion, with item names and icon paths from the client.
+async fn item_build(
+    state: &AppState,
+    lcu: &Lcu<'_>,
+    champion: &champ::Champion,
+    position: &str,
+    game_mode: &str,
+) -> Result<ItemBuild, String> {
+    let mode =
+        champ::opgg_game_mode(game_mode).ok_or("OP.GG has no item builds for this game mode.")?;
+    let champion_id = champion.id;
     let names = opgg::champion_tokens(&champion.name, &champion.alias);
     let mut build = state
         .opgg
         .item_build(
             champion_id,
             &names,
-            champ::opgg_position(&position, mode),
+            champ::opgg_position(position, mode),
             mode,
         )
         .await?;
-    if let Ok(items) = champ::item_icons(&lcu).await {
+    if let Ok(items) = champ::item_icons(lcu).await {
         for set in build.sets_mut() {
             set.icons = set
                 .ids
@@ -130,6 +201,84 @@ async fn get_item_build(
         }
     }
     Ok(build)
+}
+
+/// The build card for the League game you're in, for the overlay.
+///
+/// Uses the champion from champ select, or asks the client if the app was
+/// started mid-game. `online` is the champ select helper's OP.GG switch.
+#[tauri::command]
+async fn get_game_build(state: State<'_, AppState>, online: bool) -> Result<BuildCard, String> {
+    let status = state.status.lock().unwrap().clone();
+    if status.overlay != Some(OverlayContent::Build) {
+        return Err("The build shows once your League game has started.".into());
+    }
+    let game_mode = status.game_mode.unwrap_or_default();
+    let creds = state.creds()?;
+    let lcu = Lcu {
+        http: &state.lcu_http,
+        creds: &creds,
+    };
+    let remembered = state
+        .last_pick
+        .lock()
+        .unwrap()
+        .clone()
+        .filter(|p| p.game_mode == game_mode);
+    let (champion_id, position) = match remembered {
+        Some(p) => (p.champion_id, p.position),
+        None => ingame::fetch_game_pick(&lcu)
+            .await
+            .ok_or("Couldn't find your champion in this game yet.")?,
+    };
+
+    let key: CardKey = (champion_id, position.clone(), game_mode.clone(), online);
+    if let Some((k, card)) = state.card.lock().unwrap().as_ref()
+        && *k == key
+    {
+        return Ok(card.clone());
+    }
+
+    let champion = champ::champion(&lcu, champion_id).await?;
+    let mut card = BuildCard {
+        champion: champion.name.clone(),
+        portrait: state.image(&lcu, &champion.square_portrait_path).await,
+        position: position.clone(),
+        game_mode: game_mode.clone(),
+        ..Default::default()
+    };
+    if !online {
+        card.note =
+            Some("Online item builds are off. Turn them on in the League champ select tab.".into());
+    } else if champ::opgg_game_mode(&game_mode).is_none() {
+        card.note = Some("OP.GG has no item builds for this game mode.".into());
+    } else {
+        match item_build(&state, &lcu, &champion, &position, &game_mode).await {
+            Ok(build) => ingame::card_rows(&mut card, &build),
+            Err(e) => {
+                card.note = Some(e);
+                card.retry = true;
+            }
+        }
+    }
+    for item in ingame::card_items_mut(&mut card) {
+        item.icon = state.image(&lcu, &item.icon).await;
+    }
+    // Keep it unless OP.GG failed, so a retry can fetch it.
+    if !card.retry {
+        *state.card.lock().unwrap() = Some((key, card.clone()));
+    }
+    Ok(card)
+}
+
+/// Item IDs you own right now, from the game's Live Client Data API.
+#[tauri::command]
+async fn get_owned_items(state: State<'_, AppState>) -> Result<Vec<i64>, String> {
+    let in_game = state.status.lock().unwrap().overlay == Some(OverlayContent::Build);
+    if !in_game {
+        return Ok(Vec::new());
+    }
+    ingame::owned_items(&state.lcu_http).await
 }
 
 /// Client images (champion, rune, item, spell icons) as `data:` URLs.
@@ -195,7 +344,13 @@ fn reset_overlay_layout(app: AppHandle) -> Result<(), String> {
 
 fn set_move_mode(app: &AppHandle, enabled: bool) -> tauri::Result<bool> {
     if enabled {
-        let allowed = comp_overlay_allowed(&app.state::<AppState>().status.lock().unwrap());
+        let allowed = app
+            .state::<AppState>()
+            .status
+            .lock()
+            .unwrap()
+            .overlay
+            .is_some();
         overlay::start_moving(app, allowed)
     } else {
         overlay::stop_moving(app)?;
@@ -208,7 +363,13 @@ fn toggle_overlay_window(app: &AppHandle) -> tauri::Result<bool> {
         return Ok(false);
     };
     let show = !overlay.is_visible()?
-        && comp_overlay_allowed(&app.state::<AppState>().status.lock().unwrap());
+        && app
+            .state::<AppState>()
+            .status
+            .lock()
+            .unwrap()
+            .overlay
+            .is_some();
     if show {
         overlay::keep_on_screen(&overlay)?;
         overlay.show()?;
@@ -222,10 +383,33 @@ fn toggle_overlay_window(app: &AppHandle) -> tauri::Result<bool> {
     Ok(show)
 }
 
-/// Comp cards are TFT-only, so the overlay stays hidden in League lobbies and games.
-/// With no lobby or game (or no client), it can still be shown as a preview.
-fn comp_overlay_allowed(status: &LeagueStatus) -> bool {
-    status.game_mode.as_deref().is_none_or(|mode| mode == "TFT")
+/// What the overlay may show. Comp cards are TFT-only, and with no lobby or game
+/// (or no client) they can be shown as a preview. In League, the overlay shows
+/// your item build once the game starts, and stays off in lobbies and champ select.
+fn overlay_content(status: &LeagueStatus) -> Option<OverlayContent> {
+    match status.game_mode.as_deref() {
+        None | Some("TFT") => Some(OverlayContent::Comps),
+        Some(_) if ingame::in_game_phase(status.phase.as_deref()) => Some(OverlayContent::Build),
+        Some(_) => None,
+    }
+}
+
+/// Remembers your champ select pick for the game, and forgets it once the game is over.
+fn remember_pick(state: &AppState, status: &LeagueStatus) {
+    let mut last = state.last_pick.lock().unwrap();
+    if let Some(pick) = status
+        .champ_select
+        .as_ref()
+        .filter(|p| p.locked && p.champion_id > 0)
+    {
+        *last = Some(RememberedPick {
+            champion_id: pick.champion_id,
+            position: pick.position.clone(),
+            game_mode: status.game_mode.clone().unwrap_or_default(),
+        });
+    } else if !ingame::keeps_pick(status.phase.as_deref()) {
+        *last = None;
+    }
 }
 
 fn hide_overlay(app: &AppHandle) -> tauri::Result<()> {
@@ -256,20 +440,25 @@ fn start_league_watcher(app: AppHandle) {
         loop {
             tick.tick().await;
             let creds = league::find_client(&mut sys);
-            let status = match &creds {
+            let mut status = match &creds {
                 Some(creds) => league::fetch_status(&http, creds).await,
                 None => LeagueStatus::default(),
             };
+            status.overlay = overlay_content(&status);
             let state = app.state::<AppState>();
             *state.creds.lock().unwrap() = creds;
-            let changed = {
+            remember_pick(&state, &status);
+            let (changed, content_changed) = {
                 let mut current = state.status.lock().unwrap();
                 let changed = *current != status;
+                let content_changed = current.overlay != status.overlay;
                 *current = status.clone();
-                changed
+                (changed, content_changed)
             };
             if changed {
-                if !comp_overlay_allowed(&status) {
+                // Hide when the overlay is turned off, or switches between comps
+                // and build, so it never pops up with something unexpected.
+                if content_changed {
                     let _ = hide_overlay(&app);
                 }
                 let _ = app.emit("league-status", status);
@@ -309,6 +498,8 @@ pub fn run() {
             reset_overlay_layout,
             get_champ_runes,
             get_item_build,
+            get_game_build,
+            get_owned_items,
             get_client_images,
             import_rune_page,
             updater::check_for_update,
