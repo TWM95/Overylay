@@ -149,3 +149,20 @@ main.content { flex: 1; min-height: 0; }
 }
 .build-card .skills { font-size: 13px; }
 .build-source { font-size: 10px; color: rgba(231, 233, 238, 0.55); }
+
+/* TFT item recipes */
+.recipe-card { background: var(--panel); border: 1px solid #232733; border-radius: 10px; padding: 14px; max-width: 640px; }
+.overlay .recipe-card { background: rgba(16, 18, 24, 0.82); padding: 10px; margin-top: 6px; }
+.overlay .comp-card + .recipe-card { margin-top: 6px; }
+.recipe-card.compact h3 { font-size: 14px; }
+.recipe-card h3 { margin: 0; }
+.recipe-grid { display: grid; gap: 2px; margin-top: 8px; }
+.recipe-grid > span { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; min-width: 0; }
+/* Shrinks to fit when a set has extra components (like the Frying Pan). */
+.recipe-grid .icon { width: 86%; height: auto; aspect-ratio: 1; }
+.recipe-head { background: rgba(79, 140, 255, 0.18); border-radius: 4px; }
+.recipe-cell { background: rgba(255, 255, 255, 0.03); border-radius: 4px; }
+.recipe-abbr { display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 600; color: var(--muted); }
+.recipe-list { list-style: none; margin: 12px 0 0; padding: 0; columns: 2; column-gap: 24px; }
+.recipe-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid #232733; break-inside: avoid; font-size: 13px; }
+.recipes-page { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }

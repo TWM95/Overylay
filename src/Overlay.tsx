@@ -5,8 +5,10 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import BuildCard from "./BuildCard";
 import CompCard from "./CompCard";
+import RecipeCard from "./RecipeCard";
+import { fetchRecipes, loadShowRecipes } from "./recipes";
 import { loadComps, loadPinnedId } from "./comps";
-import type { Comp, LeagueStatus } from "./types";
+import type { Comp, LeagueStatus, TftRecipes } from "./types";
 
 /** The card is designed at this width. Wider or narrower windows scale it up or down. */
 const BASE_WIDTH = 320;
@@ -33,6 +35,8 @@ export default function Overlay() {
   const [comp, setComp] = useState<Comp | null>(initialPinned);
   const [moving, setMoving] = useState(false);
   const [zoom, setZoom] = useState(cardZoom);
+  const [showRecipes, setShowRecipes] = useState(loadShowRecipes);
+  const [recipes, setRecipes] = useState<TftRecipes | null>(null);
   const [status, setStatus] = useState<LeagueStatus | null>(null);
   const [visible, setVisible] = useState(false);
 
@@ -52,6 +56,27 @@ export default function Overlay() {
       unComp.then((f) => f());
       unMove.then((f) => f());
       window.removeEventListener("resize", onResize);
+    };
+  }, []);
+
+  // The item recipe card, when it's switched on in the main window's TFT items tab.
+  useEffect(() => {
+    if (!showRecipes) return;
+    const load = () =>
+      fetchRecipes()
+        .then(setRecipes)
+        .catch(() => {});
+    load();
+    const unUpdated = listen("tft-recipes-updated", load);
+    return () => {
+      unUpdated.then((f) => f());
+    };
+  }, [showRecipes]);
+
+  useEffect(() => {
+    const un = listen<boolean>("overlay-recipes", (e) => setShowRecipes(e.payload));
+    return () => {
+      un.then((f) => f());
     };
   }, []);
 
@@ -96,10 +121,15 @@ export default function Overlay() {
       <div className="overlay-content" style={{ zoom }}>
         {status?.overlay === "build" ? (
           <BuildCard visible={visible || moving} />
-        ) : comp ? (
-          <CompCard comp={comp} compact />
         ) : (
-          <p className="muted">No comp pinned. Pin one in the main window.</p>
+          <>
+            {comp ? (
+              <CompCard comp={comp} compact />
+            ) : (
+              !showRecipes && <p className="muted">No comp pinned. Pin one in the main window.</p>
+            )}
+            {showRecipes && recipes && <RecipeCard data={recipes} compact />}
+          </>
         )}
         <p className="overlay-hint">Ctrl+Shift+O to hide · Ctrl+Shift+M to move</p>
       </div>

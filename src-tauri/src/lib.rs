@@ -3,6 +3,7 @@ mod ingame;
 mod league;
 mod opgg;
 mod overlay;
+mod tft_items;
 mod updater;
 
 #[cfg(test)]
@@ -62,6 +63,7 @@ use opgg::{ItemBuild, OpggClient};
 use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
+use tft_items::{TftItemsClient, TftRecipes};
 
 /// Latest known client status, shared with the `get_league_status` command.
 struct AppState {
@@ -72,6 +74,7 @@ struct AppState {
     lcu_http: reqwest::Client,
     opgg: OpggClient,
     images: Mutex<HashMap<String, String>>,
+    tft_items: TftItemsClient,
     /// Your champion from champ select, kept in memory until the game is over.
     last_pick: Mutex<Option<RememberedPick>>,
     /// The last build card, so showing the overlay again doesn't refetch it.
@@ -89,6 +92,7 @@ impl AppState {
             lcu_http: league::http_client().expect("riotgames.pem should parse"),
             opgg: OpggClient::new().expect("TLS setup for OP.GG"),
             images: Mutex::default(),
+            tft_items: TftItemsClient::new().expect("TLS setup for Community Dragon"),
             last_pick: Mutex::default(),
             card: Mutex::default(),
         }
@@ -325,6 +329,16 @@ async fn import_rune_page(
     champ::import_rune_page(&lcu, &page, replace_current).await
 }
 
+/// The current TFT set's item recipes, from Community Dragon (saved for 12 hours).
+#[tauri::command]
+async fn get_tft_recipes(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    refresh: bool,
+) -> Result<TftRecipes, String> {
+    state.tft_items.recipes(&app, refresh).await
+}
+
 #[tauri::command]
 fn toggle_overlay(app: AppHandle) -> Result<bool, String> {
     toggle_overlay_window(&app).map_err(|e| e.to_string())
@@ -502,6 +516,7 @@ pub fn run() {
             get_owned_items,
             get_client_images,
             import_rune_page,
+            get_tft_recipes,
             updater::check_for_update,
             updater::install_update
         ])

@@ -23,6 +23,7 @@ fn main() {
             "get_owned_items",
             "get_client_images",
             "import_rune_page",
+            "get_tft_recipes",
             "check_for_update",
             "install_update",
         ]),
