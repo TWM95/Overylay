@@ -13,6 +13,7 @@ The full list, grouped by game and with every hotkey, is in **[FEATURES.md](FEAT
 - **Overlay:** pin one comp and press **Ctrl+Shift+O** to show it on top of the game. The overlay is click-through, so it never steals your mouse. Run the game in **borderless** or **windowed** mode; exclusive fullscreen hides other windows.
 - **TFT item recipes:** the **TFT items** tab shows the current set's item combinations (component + component = item) as a grid and a list. Tick **Show the recipe grid on the overlay** to keep the grid on the overlay during TFT games, under your pinned comp. It follows new sets on its own.
 - **Move the overlay:** press **Ctrl+Shift+M** (or **Move overlay** in the main window) to drag it anywhere and resize it from the bottom-right corner. Press **Done**, Enter or Esc to finish. Overylay remembers the spot, pulls the overlay back on screen if a monitor is unplugged, and **Reset** puts it back where it started.
+- **Match history and post-game review:** the **Match history** tab lists your last 20 League games (champion, result, KDA, CS, items) and TFT games (placement, final comp, traits, items). When a game ends, the tab opens with a summary of it compared with your usual numbers. It reads the League client's own history, so no Riot API key is needed.
 
 ## Staying within Riot's rules
 
@@ -26,6 +27,7 @@ The app only uses what Riot officially exposes on your own PC, and never reads g
 | Item build and skill order | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`), optional |
 | Your champion in a game you joined before opening Overylay | League Client API on `127.0.0.1` |
 | Which items you've bought (your own inventory only) | Live Client Data API on `127.0.0.1:2999` |
+| Your match history and post-game summary (your own row only, no MMR or rank estimates) | League Client API on `127.0.0.1` (the client's own match history, no Riot API key) |
 
 In League games the overlay shows the same pre-game build you saw in champ select, plus which of those items you already own. It never shows anything about other players.
 
