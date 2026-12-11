@@ -1,0 +1,152 @@
+# Overylay
+
+A personal, ad-free overlay for **Teamfight Tactics** and **League of Legends** on Windows, built with [Tauri 2](https://tauri.app). Path of Exile support is planned for later.
+
+## What works now
+
+- **Client detection:** finds the running League client and shows the current phase (lobby, queue, champ select, in game) and mode (TFT or League).
+- **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC.
+- **Overlay:** pin one comp and press **Ctrl+Shift+O** to show it on top of the game. The overlay is click-through, so it never steals your mouse. Run the game in **borderless** or **windowed** mode; exclusive fullscreen hides other windows.
+
+## Staying within Riot's rules
+
+The app only uses what Riot officially exposes on your own PC, and never reads game memory (Vanguard blocks that, and it's against policy).
+
+| Data | Source |
+| --- | --- |
+| Client phase and mode | League Client API on `127.0.0.1` |
+| In-game data (later) | Live Client Data API on `127.0.0.1:2999` |
+
+In game, TFT overlays may only show static guides you picked before the game. No board-based advice, no scouting, no Legend win rates. See the [TFT policy](https://support-developer.riotgames.com/hc/en-us/articles/22698732381587-Teamfight-Tactics).
+
+## Security
+
+- No ads, analytics, or telemetry. The app makes no internet requests at runtime.
+- Talks only to `127.0.0.1` over HTTPS, trusting **only** Riot's local root certificate (`src-tauri/certs/riotgames.pem`). System CAs are disabled for these calls.
+- Client credentials are read from the running client each time and never stored.
+- Strict content security policy: the UI can load only its own bundled files.
+- The UI can call only two backend commands (`get_league_status`, `toggle_overlay`), and only from the main window. The overlay window can only listen for events. See `src-tauri/capabilities/`.
+- Tauri is pinned to 2.11.1 or newer (fixes CVE-2026-42184). Dependabot opens weekly update PRs and CI fails on high-severity `npm audit` findings.
+
+## Setup (Windows)
+
+You only do steps 1 to 4 once. After that, step 5 is all you need to start the app.
+
+None of the commands below need admin rights. The installers in step 1 may show a Windows "Do you want to allow this app to make changes" prompt, so click **Yes** there.
+
+### 1. Install the tools
+
+Install these in order, using the default options unless noted:
+
+| Tool | Download | Notes |
+| --- | --- | --- |
+| Git | [git-scm.com/download/win](https://git-scm.com/download/win) | Used to download this repo. |
+| Microsoft C++ Build Tools | [visualstudio.microsoft.com/visual-cpp-build-tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) | In the installer, tick **Desktop development with C++**, then Install. It's a large download. |
+| Rust | [rustup.rs](https://rustup.rs) | Download `rustup-init.exe`, run it, and press **Enter** to accept the defaults. |
+| Node.js (LTS) | [nodejs.org](https://nodejs.org) | Pick the **LTS** version. |
+
+WebView2 is already part of Windows 10 and 11, so you don't need to install it.
+
+**Restart your PC** after installing everything so Windows picks up the new tools.
+
+### 2. Open a terminal
+
+Press the **Windows key**, type **Terminal**, and open it. On older Windows 10 you can open **PowerShell** instead. Everything below is typed into this window, pressing **Enter** after each line.
+
+Check that the tools are installed:
+
+```powershell
+git --version
+node -v
+cargo -V
+```
+
+**Success:** each line prints a version number. If one says "not recognized", reinstall that tool and restart your PC.
+
+### 3. Download the code
+
+This puts the project in a folder called `Overylay` inside your Documents folder:
+
+```powershell
+cd $HOME\Documents
+git clone https://github.com/TWM95/Overylay.git
+cd Overylay
+```
+
+The repo is private, so the first time Git opens a browser window asking you to sign in to GitHub. Sign in and approve it.
+
+> **Until PR 1 is merged**, the app's code is on a branch. Run `git checkout feat/tauri-scaffold` once. After the merge you can skip this.
+
+**Success:** run `dir`. You should see files such as `package.json` and `README.md`, plus folders `src` and `src-tauri`.
+
+### 4. Install the app's packages and Riot's certificate
+
+Run these from the `Overylay` folder in the same terminal:
+
+```powershell
+npm install
+npm run fetch-cert
+```
+
+- `npm install` downloads the app's JavaScript packages. **Success:** it ends with a line like `added 26 packages`.
+- `npm run fetch-cert` downloads Riot's local security certificate, which lets the app confirm it's really talking to the League client. **Success:** it prints `Saved src-tauri/certs/riotgames.pem`.
+
+If PowerShell says **"running scripts is disabled on this system"**, run this once, answer `Y` if it asks, and then try again:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+### 5. Start the app
+
+Whenever you want to use the app, open Terminal and run:
+
+```powershell
+cd $HOME\Documents\Overylay
+npm run tauri dev
+```
+
+The first start compiles the app and takes **5 to 10 minutes**. Later starts take a few seconds.
+
+**Success:** the Overylay window opens. The top bar says "League client not running" until you open League. After that it shows your status, such as "In lobby · TFT". Leave the terminal open while you use the app, because closing it closes the app.
+
+Before you play, open the game's settings and set **Window Mode** to **Borderless**. If you don't, the overlay can't show on top of the game.
+
+### Optional: build a normal installer
+
+To install Overylay like a regular program with a Start menu entry, so you don't need the terminal, run:
+
+```powershell
+npm run tauri build
+```
+
+When it finishes, the installer is at `src-tauri\target\release\bundle\nsis\`. Double-click the `.exe` there to install it.
+
+### Updating later
+
+```powershell
+cd $HOME\Documents\Overylay
+git pull
+npm install
+```
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `src/` | React UI. `MainApp.tsx` is the main window, `Overlay.tsx` the overlay. |
+| `src-tauri/src/league.rs` | Finds the client and reads its phase. |
+| `src-tauri/src/lib.rs` | App setup, overlay toggle, hotkey, background polling. |
+| `src-tauri/capabilities/` | What each window is allowed to call. |
+| `src-tauri/tauri.conf.json` | Windows, CSP, bundle settings. |
+
+## Roadmap
+
+1. Champ select: runes, summoners, skill order, and one-click rune import.
+2. In-game League build panel from the Live Client Data API.
+3. Personal match history from the Riot API (personal key, kept out of the app).
+4. Path of Exile price-check hotkey.
+
+---
+
+Overylay isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
