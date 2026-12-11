@@ -92,3 +92,30 @@ export interface Comp {
   units: CompUnit[];
   notes: string;
 }
+
+/** Mirrors `TftItem` in src-tauri/src/tft_items.rs. */
+export interface TftItem {
+  apiName: string;
+  name: string;
+  iconPath: string;
+  /** `data:` URL, or "" if the icon couldn't be downloaded. */
+  icon: string;
+}
+
+export interface TftRecipe {
+  /** apiNames of the two components. */
+  from: [string, string];
+  item: TftItem;
+}
+
+/** The current TFT set's item recipes, from Community Dragon. */
+export interface TftRecipes {
+  setNumber: number;
+  setName: string;
+  components: TftItem[];
+  recipes: TftRecipe[];
+  /** Unix seconds when the data was last checked. */
+  checkedAt: number;
+  /** True when this is an older saved copy because the refresh failed. */
+  stale: boolean;
+}

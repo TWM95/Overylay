@@ -6,6 +6,7 @@ import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
 import { loadComps, loadPinnedId, newCompId, saveComps, savePinnedId } from "./comps";
 import { describeStatus } from "./status";
+import TftItems from "./TftItems";
 import UpdateBanner from "./UpdateBanner";
 import type { Comp, LeagueStatus } from "./types";
 
@@ -17,7 +18,7 @@ export default function MainApp() {
   const [editing, setEditing] = useState<Comp | null>(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
   const [overlayMoving, setOverlayMoving] = useState(false);
-  const [tab, setTab] = useState<"tft" | "league">("tft");
+  const [tab, setTab] = useState<"tft" | "items" | "league">("tft");
 
   // Jump to the League helper when a League champ select starts.
   const inLeagueChampSelect = status?.phase === "ChampSelect" && status.gameMode !== "TFT";
@@ -82,6 +83,9 @@ export default function MainApp() {
           <button className={tab === "tft" ? "active" : ""} onClick={() => setTab("tft")}>
             TFT comps
           </button>
+          <button className={tab === "items" ? "active" : ""} onClick={() => setTab("items")}>
+            TFT items
+          </button>
           <button className={tab === "league" ? "active" : ""} onClick={() => setTab("league")}>
             League champ select
           </button>
@@ -123,6 +127,10 @@ export default function MainApp() {
       {tab === "league" ? (
         <main className="content">
           <ChampSelect status={status} />
+        </main>
+      ) : tab === "items" ? (
+        <main className="content">
+          <TftItems />
         </main>
       ) : (
         <main className="layout">

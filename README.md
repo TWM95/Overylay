@@ -8,6 +8,7 @@ A personal, ad-free overlay for **Teamfight Tactics** and **League of Legends** 
 - **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC.
 - **League champ select helper:** when you lock in a champion, the **League champ select** tab shows Riot's recommended runes and summoner spells, a popular item build and skill order, and an **Import runes** button that saves the page into your client.
 - **Overlay:** pin one comp and press **Ctrl+Shift+O** to show it on top of the game. The overlay is click-through, so it never steals your mouse. Run the game in **borderless** or **windowed** mode; exclusive fullscreen hides other windows.
+- **TFT item recipes:** the **TFT items** tab shows the current set's item combinations (component + component = item) as a grid and a list. Tick **Show the recipe grid on the overlay** to keep the grid on the overlay during TFT games, under your pinned comp. It follows new sets on its own.
 - **Move the overlay:** press **Ctrl+Shift+M** (or **Move overlay** in the main window) to drag it anywhere and resize it from the bottom-right corner. Press **Done**, Enter or Esc to finish. Overylay remembers the spot, pulls the overlay back on screen if a monitor is unplugged, and **Reset** puts it back where it started.
 
 ## Staying within Riot's rules
@@ -18,6 +19,7 @@ The app only uses what Riot officially exposes on your own PC, and never reads g
 | --- | --- |
 | Client phase and mode | League Client API on `127.0.0.1` |
 | Champ select pick, recommended runes and spells, rune import, item/rune/champion names and icons | League Client API on `127.0.0.1` (Riot's own recommendations) |
+| TFT item recipes and icons | [Community Dragon](https://www.communitydragon.org/) (`raw.communitydragon.org`), which republishes the game's own TFT data files each patch |
 | Item build and skill order | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`), optional |
 | In-game data (later) | Live Client Data API on `127.0.0.1:2999` |
 
@@ -28,11 +30,12 @@ In game, TFT overlays may only show static guides you picked before the game. No
 - No ads, analytics, or telemetry.
 - Installed copies check `github.com/TWM95/Overylay/releases` once at startup for a newer version. Nothing about you is sent. An update is only installed if its signature matches the public key built into the app, and the signature must name the same version the release claims (so an old release can't be passed off as new). Builds you run with `npm run tauri dev` never check.
 - The only other internet request is the optional item build lookup from OP.GG during champ select. It sends just the champion, role and mode (never your Riot ID or account), uses HTTPS with standard certificates, follows no redirects, and is cached for an hour. Untick **Get items from OP.GG** in the League tab to turn it off.
+- TFT item recipes are downloaded from `raw.communitydragon.org` only when you open the **TFT items** tab or turn the recipes on in the overlay, then saved (`tft-recipes.json` in the app's config folder) and rechecked at most every 12 hours. Nothing about you is sent. HTTPS only, redirects only within Community Dragon, and the download is size-capped. If it can't be reached, the last saved copy is used.
 - Talks only to `127.0.0.1` over HTTPS, trusting **only** Riot's local root certificate (`src-tauri/certs/riotgames.pem`). System CAs are disabled for these calls.
 - Client credentials are read from the running client each time and never stored.
 - Strict content security policy: the UI can load only its own bundled files.
 - The UI can call only the backend commands listed in `src-tauri/build.rs`, and only from the main window. Client images can only be read from the client's `/lol-game-data/assets/` folder.
-- Importing runes never overwrites one of your own pages without asking. It reuses the page named `Overylay: …` if there is one, otherwise uses a free slot, otherwise asks before replacing your current page. The overlay window can only listen for events. See `src-tauri/capabilities/`.
+- Importing runes never overwrites one of your own pages without asking. It reuses the page named `Overylay: …` if there is one, otherwise uses a free slot, otherwise asks before replacing your current page. The overlay window can only listen for events, move itself, and read the TFT item recipes. See `src-tauri/capabilities/`.
 - Tauri is pinned to 2.11.1 or newer (fixes CVE-2026-42184). Dependabot opens weekly update PRs and CI fails on high-severity `npm audit` findings.
 
 ## Sharing with friends
@@ -148,6 +151,8 @@ npm install
 | `src-tauri/src/champ.rs` | Champ select pick, Riot's recommended runes, rune import. |
 | `src-tauri/src/opgg.rs` | Item builds from OP.GG. |
 | `src/ChampSelect.tsx` | The League champ select tab. |
+| `src-tauri/src/tft_items.rs` | TFT item recipes from Community Dragon. |
+| `src/TftItems.tsx`, `src/RecipeCard.tsx` | The TFT items tab and the recipe grid. |
 | `src-tauri/src/lib.rs` | App setup, overlay toggle, hotkey, background polling. |
 | `src-tauri/capabilities/` | What each window is allowed to call. |
 | `src-tauri/tauri.conf.json` | Windows, CSP, bundle settings. |
