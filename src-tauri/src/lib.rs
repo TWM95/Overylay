@@ -1,6 +1,7 @@
 mod champ;
 mod league;
 mod opgg;
+mod updater;
 
 #[cfg(test)]
 mod tests {
@@ -268,13 +269,16 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(updater::plugin())
         .invoke_handler(tauri::generate_handler![
             get_league_status,
             toggle_overlay,
             get_champ_runes,
             get_item_build,
             get_client_images,
-            import_rune_page
+            import_rune_page,
+            updater::check_for_update,
+            updater::install_update
         ])
         // Closing the main window quits the app, even while the hidden overlay exists.
         .on_window_event(|window, event| {

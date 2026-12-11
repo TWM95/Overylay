@@ -1,0 +1,82 @@
+name: Release
+
+# Builds the Windows installer and publishes it as a GitHub Release.
+# Start it from the Actions tab: Release > Run workflow. See RELEASING.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version number, higher than the last one (for example 0.2.0)"
+        required: true
+      notes:
+        description: "What's new (shown to your friends in the update banner)"
+        required: false
+        default: "Bug fixes and improvements."
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: write # create the tag and the release
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check setup and version
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+          HAS_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY != '' }}
+        run: |
+          fail=0
+          [ "$HAS_KEY" = "true" ] || { echo "::error::Missing secret TAURI_SIGNING_PRIVATE_KEY. See RELEASING.md, step 1."; fail=1; }
+          [ "$HAS_PASSWORD" = "true" ] || { echo "::error::Missing secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD. See RELEASING.md, step 1."; fail=1; }
+          [ "$HAS_PUBKEY" = "true" ] || { echo "::error::Missing variable TAURI_UPDATER_PUBKEY. See RELEASING.md, step 1."; fail=1; }
+          version="${RELEASE_VERSION#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 0.2.0, got '$RELEASE_VERSION'."; fail=1
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "::error::Version $version was already released. Pick a higher number."; fail=1
+          fi
+          exit $fail
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run fetch-cert
+
+      - name: Set version and update key
+        env:
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: node scripts/prepare-release.mjs
+
+      - name: Build installer and publish release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Overylay v__VERSION__
+          releaseBody: ${{ inputs.notes }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
