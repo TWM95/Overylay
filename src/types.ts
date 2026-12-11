@@ -101,6 +101,13 @@ export type ImportResult =
   | { kind: "updated"; pageName: string }
   | { kind: "needsReplace"; replaceName: string };
 
+/** Mirrors `ItemSetResult` in src-tauri/src/item_sets.rs. */
+export interface ItemSetResult {
+  setName: string;
+  /** True when the app's earlier set for this champion was updated. */
+  replaced: boolean;
+}
+
 export interface CompUnit {
   name: string;
   /** Recommended items for this unit, if it's a carry or tank. */
