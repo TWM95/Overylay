@@ -140,13 +140,13 @@ impl OpggClient {
         Err(last_err)
     }
 
+    /// Calls one OP.GG tool and returns its answer as JSON. Shared by the
+    /// League build lookup and the TFT features.
     pub(crate) async fn call_tool(&self, tool: &str, mut args: Value) -> Result<Value, String> {
-        // OP.GG asks callers to say which app is calling.
+        // OP.GG asks apps to say who they are. Only the app name and version.
         if let Some(obj) = args.as_object_mut() {
-            obj.insert(
-                "client_app".into(),
-                json!(concat!("Overylay/", env!("CARGO_PKG_VERSION"))),
-            );
+            obj.entry("client_app")
+                .or_insert_with(|| json!(concat!("Overylay/", env!("CARGO_PKG_VERSION"))));
         }
         for attempt in 0..2 {
             let session = self.session_id().await?;
