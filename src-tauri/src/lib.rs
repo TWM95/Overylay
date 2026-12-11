@@ -1,4 +1,5 @@
 mod champ;
+mod history;
 mod ingame;
 mod item_sets;
 mod league;
@@ -58,6 +59,7 @@ mod tests {
 }
 
 use champ::{ChampRunes, ImportResult, RunePageInput};
+use history::{MatchHistory, PostGame};
 use ingame::{BuildCard, RememberedPick};
 use item_sets::{ItemSetInput, ItemSetResult};
 use league::{Credentials, Lcu, LeagueStatus, OverlayContent};
@@ -81,6 +83,16 @@ struct AppState {
     last_pick: Mutex<Option<RememberedPick>>,
     /// The last build card, so showing the overlay again doesn't refetch it.
     card: Mutex<Option<(CardKey, BuildCard)>>,
+    /// The game that's running (for the post-game summary) and the last summary.
+    post_game: Mutex<PostGameState>,
+}
+
+#[derive(Default)]
+struct PostGameState {
+    /// Set when a game starts: whether it's TFT, and your newest game id before it.
+    watching: Option<(bool, Option<String>)>,
+    /// Kept in memory until the app closes or you dismiss it.
+    last: Option<PostGame>,
 }
 
 /// Champion, position, game mode, and whether online builds were on.
@@ -97,6 +109,7 @@ impl AppState {
             tft_items: TftItemsClient::new().expect("TLS setup for Community Dragon"),
             last_pick: Mutex::default(),
             card: Mutex::default(),
+            post_game: Mutex::default(),
         }
     }
 
@@ -148,6 +161,155 @@ async fn get_champ_runes(
         creds: &creds,
     };
     champ::recommended_runes(&lcu, champion_id, &position, map_id).await
+}
+
+/// Your recent League and TFT games, from the League client's own match history.
+#[tauri::command]
+async fn get_match_history(state: State<'_, AppState>) -> Result<MatchHistory, String> {
+    let creds = state.creds()?;
+    let lcu = Lcu {
+        http: &state.lcu_http,
+        creds: &creds,
+    };
+    let puuid = history::my_puuid(&lcu).await?;
+    let mut out = MatchHistory::default();
+    match history::league_games(&lcu, &puuid, history::HISTORY_COUNT).await {
+        Ok(games) => out.league = games,
+        Err(e) => out.league_error = Some(e),
+    }
+    match history::tft_games(&lcu, &puuid, history::HISTORY_COUNT).await {
+        Ok(games) => out.tft = games,
+        Err(e) => out.tft_error = Some(e),
+    }
+    let data = history::GameData::load(&lcu, !out.league.is_empty(), !out.tft.is_empty()).await;
+    for game in &mut out.league {
+        data.fill_league(game);
+        for icon in history::league_icons_mut(game) {
+            *icon = state.image(&lcu, icon).await;
+        }
+    }
+    for game in &mut out.tft {
+        data.fill_tft(game);
+        for icon in history::tft_icons_mut(game) {
+            *icon = state.image(&lcu, icon).await;
+        }
+    }
+    Ok(out)
+}
+
+/// The summary of the game that just ended, if there is one.
+#[tauri::command]
+fn get_post_game(state: State<'_, AppState>) -> Option<PostGame> {
+    state.post_game.lock().unwrap().last.clone()
+}
+
+#[tauri::command]
+fn dismiss_post_game(state: State<'_, AppState>) {
+    state.post_game.lock().unwrap().last = None;
+}
+
+/// Your newest game of one kind, or `None` if it can't be read.
+async fn newest_game(lcu: &Lcu<'_>, tft: bool) -> Option<PostGame> {
+    let puuid = history::my_puuid(lcu).await.ok()?;
+    if tft {
+        let game = history::tft_games(lcu, &puuid, 1)
+            .await
+            .ok()?
+            .into_iter()
+            .next()?;
+        Some(PostGame::Tft(game))
+    } else {
+        let game = history::league_games(lcu, &puuid, 1)
+            .await
+            .ok()?
+            .into_iter()
+            .next()?;
+        Some(PostGame::League(game))
+    }
+}
+
+/// A game just started: remember your newest game so the next one can be spotted.
+fn on_game_start(app: &AppHandle, tft: bool) {
+    app.state::<AppState>().post_game.lock().unwrap().watching = Some((tft, None));
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let Ok(creds) = state.creds() else { return };
+        let lcu = Lcu {
+            http: &state.lcu_http,
+            creds: &creds,
+        };
+        let before = newest_game(&lcu, tft)
+            .await
+            .map(|g| g.game_id().to_string());
+        let mut post = state.post_game.lock().unwrap();
+        if let Some((t, known)) = post.watching.as_mut()
+            && *t == tft
+        {
+            *known = before;
+        }
+    });
+}
+
+/// A game just ended: wait for it to reach your match history, then send the summary.
+/// A League game is usually there within a minute. A TFT game only arrives once the
+/// whole lobby has finished, so that waits up to 30 minutes (League: 8 minutes).
+fn on_game_end(app: &AppHandle) {
+    let Some((tft, before)) = app
+        .state::<AppState>()
+        .post_game
+        .lock()
+        .unwrap()
+        .watching
+        .take()
+    else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let tries = if tft { 120 } else { 32 };
+        for _ in 0..tries {
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            let state = app.state::<AppState>();
+            let Ok(creds) = state.creds() else { continue };
+            let lcu = Lcu {
+                http: &state.lcu_http,
+                creds: &creds,
+            };
+            let Some(mut game) = newest_game(&lcu, tft).await else {
+                continue;
+            };
+            let played_at = match &game {
+                PostGame::League(g) => g.played_at,
+                PostGame::Tft(g) => g.played_at,
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            if !history::is_new_result(game.game_id(), played_at, before.as_deref(), now) {
+                continue;
+            }
+            let data = history::GameData::load(&lcu, !tft, tft).await;
+            match &mut game {
+                PostGame::League(g) => {
+                    data.fill_league(g);
+                    for icon in history::league_icons_mut(g) {
+                        *icon = state.image(&lcu, icon).await;
+                    }
+                }
+                PostGame::Tft(g) => {
+                    data.fill_tft(g);
+                    for icon in history::tft_icons_mut(g) {
+                        *icon = state.image(&lcu, icon).await;
+                    }
+                }
+            }
+            state.post_game.lock().unwrap().last = Some(game.clone());
+            let _ = app.emit("post-game", game);
+            return;
+        }
+    });
 }
 
 /// Popular items from OP.GG, with names and icons from the League client.
@@ -483,6 +645,13 @@ fn start_league_watcher(app: AppHandle) {
                 let mut current = state.status.lock().unwrap();
                 let changed = *current != status;
                 let content_changed = current.overlay != status.overlay;
+                let was_in_game = ingame::in_game_phase(current.phase.as_deref());
+                let in_game = ingame::in_game_phase(status.phase.as_deref());
+                if in_game && !was_in_game {
+                    on_game_start(&app, status.game_mode.as_deref() == Some("TFT"));
+                } else if was_in_game && !in_game && status.client_running {
+                    on_game_end(&app);
+                }
                 *current = status.clone();
                 (changed, content_changed)
             };
@@ -534,6 +703,9 @@ pub fn run() {
             get_client_images,
             import_rune_page,
             import_item_set,
+            get_match_history,
+            get_post_game,
+            dismiss_post_game,
             get_tft_recipes,
             updater::check_for_update,
             updater::install_update
