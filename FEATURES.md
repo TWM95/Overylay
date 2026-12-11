@@ -16,6 +16,8 @@ The hotkeys work even while the game is focused. Set the game's **Window Mode** 
 ## Teamfight Tactics
 
 - **Your own comp guides.** In the **TFT comps** tab, press **+ New** to write a comp: name, difficulty (easy, medium or hard), game plan, traits, units with their items, and notes. You can **Edit** or **Delete** a comp later. Comps are saved on your PC only.
+- **Meta comps browser.** The **TFT meta** tab lists today's top comps from OP.GG, best tier first (OP, S, A…). Each one shows its units (carries first, with their items), active traits, difficulty, when to level or roll, and how it does: average place, top 4 rate and how often it's played. Use the tier buttons to filter, open **Earlier boards** to see what to play at levels 5 and 7, and press **Check for new data** to refresh (it also refreshes by itself every hour).
+- **Pin a meta comp.** Press **Pin to overlay** on any meta comp to copy it into your **TFT comps** list and pin it, so **Ctrl+Shift+O** shows it in game. **Copy to My comps** saves it without pinning. Copies are yours to edit. The overlay shows only the guide, never the stats.
 - **Pin a comp to the overlay.** Pick a comp and press **Pin to overlay**. Press **Ctrl+Shift+O** in a TFT game and it shows on top of the game. A 📌 marks the pinned comp in the list.
 - **Click-through overlay.** The overlay never takes your mouse, so you can keep playing while it's up.
 - **Item recipes.** The **TFT items** tab shows every item combination for the current set (component + component = item), as a grid and as a list. It updates by itself when a new set comes out, and **Check for new data** checks right away.
@@ -38,7 +40,7 @@ The hotkeys work even while the game is focused. Set the game's **Window Mode** 
 - **Right overlay for the game.** The overlay shows your pinned comp in TFT and your build in League games, and hides itself when you switch between them. In League lobbies and champ select it stays off.
 - **Move and resize the overlay.** Press **Ctrl+Shift+M** (or **Move overlay** in the main window), then drag and resize. Overylay remembers where you put it, pulls it back on screen if you unplug a monitor, and **Reset** puts it back where it started. The card scales with the overlay's size.
 - **Easy install and automatic updates.** Friends can install Overylay with a normal Windows installer. When a new version is out, a banner offers **Update and restart** (or **Later**). Updates are checked for their signature before they install.
-- **No ads, no tracking.** No ads, no analytics, and no account details are ever sent anywhere. The only things the app downloads from the internet are updates, the OP.GG item build (which you can turn off) and TFT item recipes.
+- **No ads, no tracking.** No ads, no analytics, and no account details are ever sent anywhere. The only things the app downloads from the internet are updates, the OP.GG item build (which you can turn off), TFT item recipes, and the TFT meta comps (only when you open the **TFT meta** tab).
 
 ## Planned
 

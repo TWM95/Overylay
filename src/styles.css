@@ -166,3 +166,26 @@ main.content { flex: 1; min-height: 0; }
 .recipe-list { list-style: none; margin: 12px 0 0; padding: 0; columns: 2; column-gap: 24px; }
 .recipe-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid #232733; break-inside: avoid; font-size: 13px; }
 .recipes-page { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+
+/* TFT meta comps tab */
+.meta-page { display: flex; flex-direction: column; gap: 12px; }
+.meta-page .panel { max-width: 640px; }
+.meta-card h3 { display: flex; align-items: center; gap: 8px; }
+.tier { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 4px; background: var(--panel-2); }
+.tier-op { background: #e5534b; color: #fff; }
+.tier-s { background: #d29922; color: #111; }
+.tier-a { background: #3fb950; color: #111; }
+.tier-b { background: #4f8cff; color: #fff; }
+.meta-stats { display: flex; gap: 16px; color: var(--muted); font-size: 12px; margin-top: 6px; }
+.meta-stats strong { color: var(--text); }
+.trait.bronze { border-left: 3px solid #b0743f; }
+.trait.silver { border-left: 3px solid #a7b1bf; }
+.trait.gold { border-left: 3px solid #e3b341; }
+.trait.prismatic { border-left: 3px solid #c77dff; }
+.carry-tag { font-size: 10px; font-weight: 600; color: var(--accent); border: 1px solid var(--accent); border-radius: 8px; padding: 0 6px; margin-left: 6px; }
+.stars { color: #e3b341; font-size: 12px; }
+.stages { margin: 8px 0; color: var(--muted); }
+.stages summary { cursor: pointer; font-size: 12px; }
+.stages p { margin: 4px 0; }
+.meta-card .row { margin-top: 10px; }
+button.active-filter { border-color: var(--accent); color: var(--accent); }

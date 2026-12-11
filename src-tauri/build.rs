@@ -24,6 +24,7 @@ fn main() {
             "get_client_images",
             "import_rune_page",
             "get_tft_recipes",
+            "get_tft_meta_comps",
             "check_for_update",
             "install_update",
         ]),

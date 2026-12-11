@@ -145,3 +145,57 @@ export interface TftRecipes {
   /** True when this is an older saved copy because the refresh failed. */
   stale: boolean;
 }
+
+/** Mirrors `MetaComps` in src-tauri/src/tft_meta.rs. From OP.GG. */
+export interface MetaComps {
+  setNumber: number | null;
+  patch: string | null;
+  /** ISO time OP.GG last updated its stats. */
+  statsUpdated: string | null;
+  /** Games the stats are based on. */
+  games: number | null;
+  comps: MetaComp[];
+  /** Unix seconds when Overylay fetched this. */
+  fetchedAt: number;
+}
+
+export interface MetaComp {
+  id: string;
+  name: string;
+  /** "OP", "S", "A", "B", "C" or "". */
+  tier: string;
+  difficulty: "Easy" | "Medium" | "Hard" | null;
+  /** Level to slow-roll at (reroll comps). Null for a normal leveling comp. */
+  rollLevel: number | null;
+  avgPlacement: number | null;
+  /** 0 to 1. */
+  top4Rate: number | null;
+  /** 0 to 1. */
+  pickRate: number | null;
+  games: number | null;
+  /** Carries first. */
+  units: MetaUnit[];
+  /** Active traits, strongest first. */
+  traits: MetaTrait[];
+  stages: MetaStage[];
+}
+
+export interface MetaUnit {
+  name: string;
+  items: string[];
+  carry: boolean;
+  stars: number | null;
+}
+
+export interface MetaTrait {
+  name: string;
+  count: number;
+  /** 1 bronze, 2 silver, 3 gold, 4 gold (one-unit traits), 5 prismatic. */
+  style: number;
+}
+
+export interface MetaStage {
+  label: string;
+  level: number | null;
+  units: string[];
+}
