@@ -6,6 +6,7 @@ mod league;
 mod opgg;
 mod overlay;
 mod tft_items;
+mod tft_meta;
 mod updater;
 
 #[cfg(test)]
@@ -68,6 +69,7 @@ use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 use tft_items::{TftItemsClient, TftRecipes};
+use tft_meta::{MetaComps, TftMetaClient};
 
 /// Latest known client status, shared with the `get_league_status` command.
 struct AppState {
@@ -79,6 +81,7 @@ struct AppState {
     opgg: OpggClient,
     images: Mutex<HashMap<String, String>>,
     tft_items: TftItemsClient,
+    tft_meta: TftMetaClient,
     /// Your champion from champ select, kept in memory until the game is over.
     last_pick: Mutex<Option<RememberedPick>>,
     /// The last build card, so showing the overlay again doesn't refetch it.
@@ -107,6 +110,7 @@ impl AppState {
             opgg: OpggClient::new().expect("TLS setup for OP.GG"),
             images: Mutex::default(),
             tft_items: TftItemsClient::new().expect("TLS setup for Community Dragon"),
+            tft_meta: TftMetaClient::new(),
             last_pick: Mutex::default(),
             card: Mutex::default(),
             post_game: Mutex::default(),
@@ -518,6 +522,15 @@ async fn get_tft_recipes(
     state.tft_items.recipes(&app, refresh).await
 }
 
+/// The current top TFT comps from OP.GG (kept for an hour unless `refresh`).
+#[tauri::command]
+async fn get_tft_meta_comps(
+    state: State<'_, AppState>,
+    refresh: bool,
+) -> Result<MetaComps, String> {
+    state.tft_meta.comps(&state.opgg, refresh).await
+}
+
 #[tauri::command]
 fn toggle_overlay(app: AppHandle) -> Result<bool, String> {
     toggle_overlay_window(&app).map_err(|e| e.to_string())
@@ -707,6 +720,7 @@ pub fn run() {
             get_post_game,
             dismiss_post_game,
             get_tft_recipes,
+            get_tft_meta_comps,
             updater::check_for_update,
             updater::install_update
         ])

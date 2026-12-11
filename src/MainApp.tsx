@@ -4,6 +4,7 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import ChampSelect from "./ChampSelect";
 import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
+import MetaComps from "./MetaComps";
 import MatchHistory from "./MatchHistory";
 import { loadComps, loadPinnedId, newCompId, saveComps, savePinnedId } from "./comps";
 import { describeStatus } from "./status";
@@ -19,7 +20,7 @@ export default function MainApp() {
   const [editing, setEditing] = useState<Comp | null>(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
   const [overlayMoving, setOverlayMoving] = useState(false);
-  const [tab, setTab] = useState<"tft" | "items" | "league" | "history">("tft");
+  const [tab, setTab] = useState<"tft" | "meta" | "items" | "league" | "history">("tft");
   const [postGame, setPostGame] = useState<PostGame | null>(null);
 
   // Jump to the League helper when a League champ select starts.
@@ -76,6 +77,18 @@ export default function MainApp() {
     setEditing(null);
   }
 
+  /** Adds or updates a copy of a meta comp (same id each time) in My comps. */
+  function saveMeta(comp: Comp) {
+    const exists = comps.some((c) => c.id === comp.id);
+    updateComps(exists ? comps.map((c) => (c.id === comp.id ? comp : c)) : [...comps, comp]);
+  }
+
+  function pinMeta(comp: Comp) {
+    saveMeta(comp);
+    pin(comp.id);
+    setSelectedId(comp.id);
+  }
+
   function remove(id: string) {
     updateComps(comps.filter((c) => c.id !== id));
     if (pinnedId === id) pin(null);
@@ -93,6 +106,9 @@ export default function MainApp() {
         <nav className="tabs">
           <button className={tab === "tft" ? "active" : ""} onClick={() => setTab("tft")}>
             TFT comps
+          </button>
+          <button className={tab === "meta" ? "active" : ""} onClick={() => setTab("meta")}>
+            TFT meta
           </button>
           <button className={tab === "items" ? "active" : ""} onClick={() => setTab("items")}>
             TFT items
@@ -154,6 +170,15 @@ export default function MainApp() {
       ) : tab === "league" ? (
         <main className="content">
           <ChampSelect status={status} />
+        </main>
+      ) : tab === "meta" ? (
+        <main className="content">
+          <MetaComps
+            savedIds={new Set(comps.map((c) => c.id))}
+            pinnedId={pinnedId}
+            onSave={saveMeta}
+            onPin={pinMeta}
+          />
         </main>
       ) : tab === "items" ? (
         <main className="content">
