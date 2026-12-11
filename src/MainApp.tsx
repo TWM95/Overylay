@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
+import ChampSelect from "./ChampSelect";
 import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
 import { loadComps, loadPinnedId, newCompId, saveComps, savePinnedId } from "./comps";
@@ -14,9 +15,18 @@ export default function MainApp() {
   const [pinnedId, setPinnedId] = useState<string | null>(loadPinnedId);
   const [editing, setEditing] = useState<Comp | null>(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
+  const [tab, setTab] = useState<"tft" | "league">("tft");
+
+  // Jump to the League helper when a League champ select starts.
+  const inLeagueChampSelect = status?.phase === "ChampSelect" && status.gameMode !== "TFT";
+  useEffect(() => {
+    if (inLeagueChampSelect) setTab("league");
+  }, [inLeagueChampSelect]);
 
   useEffect(() => {
-    invoke<LeagueStatus>("get_league_status").then(setStatus).catch(() => {});
+    invoke<LeagueStatus>("get_league_status")
+      .then(setStatus)
+      .catch(() => {});
     const unStatus = listen<LeagueStatus>("league-status", (e) => setStatus(e.payload));
     const unVis = listen<boolean>("overlay-visibility", (e) => setOverlayVisible(e.payload));
     return () => {
@@ -64,81 +74,97 @@ export default function MainApp() {
     <div className="app">
       <header className="topbar">
         <strong>Overylay</strong>
+        <nav className="tabs">
+          <button className={tab === "tft" ? "active" : ""} onClick={() => setTab("tft")}>
+            TFT comps
+          </button>
+          <button className={tab === "league" ? "active" : ""} onClick={() => setTab("league")}>
+            League champ select
+          </button>
+        </nav>
         <span className={`status ${status?.clientRunning ? "on" : "off"}`}>{describeStatus(status)}</span>
         <button
           disabled={!overlayAllowed}
-          title={overlayAllowed ? undefined : "Comp cards are TFT-only, so the overlay is off in League lobbies and games."}
+          title={
+            overlayAllowed ? undefined : "Comp cards are TFT-only, so the overlay is off in League lobbies and games."
+          }
           onClick={() => invoke<boolean>("toggle_overlay").then(setOverlayVisible)}
         >
           {overlayVisible ? "Hide overlay" : "Show overlay"} <kbd>Ctrl+Shift+O</kbd>
         </button>
       </header>
 
-      <main className="layout">
-        <aside className="sidebar">
-          <div className="sidebar-head">
-            <h2>TFT comps</h2>
-            <button
-              onClick={() =>
-                setEditing({
-                  id: newCompId(),
-                  name: "",
-                  difficulty: "Medium",
-                  plan: "",
-                  traits: [],
-                  units: [],
-                  notes: "",
-                })
-              }
-            >
-              + New
-            </button>
-          </div>
-          <ul className="comp-list">
-            {comps.map((c) => (
-              <li key={c.id}>
-                <button
-                  className={c.id === selectedId ? "active" : ""}
-                  onClick={() => {
-                    setSelectedId(c.id);
-                    setEditing(null);
-                  }}
-                >
-                  {c.id === pinnedId && <span title="Pinned">📌 </span>}
-                  {c.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
+      {tab === "league" ? (
+        <main className="content">
+          <ChampSelect status={status} />
+        </main>
+      ) : (
+        <main className="layout">
+          <aside className="sidebar">
+            <div className="sidebar-head">
+              <h2>TFT comps</h2>
+              <button
+                onClick={() =>
+                  setEditing({
+                    id: newCompId(),
+                    name: "",
+                    difficulty: "Medium",
+                    plan: "",
+                    traits: [],
+                    units: [],
+                    notes: "",
+                  })
+                }
+              >
+                + New
+              </button>
+            </div>
+            <ul className="comp-list">
+              {comps.map((c) => (
+                <li key={c.id}>
+                  <button
+                    className={c.id === selectedId ? "active" : ""}
+                    onClick={() => {
+                      setSelectedId(c.id);
+                      setEditing(null);
+                    }}
+                  >
+                    {c.id === pinnedId && <span title="Pinned">📌 </span>}
+                    {c.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
 
-        <section className="content">
-          {editing ? (
-            <CompEditor comp={editing} onSave={saveEdited} onCancel={() => setEditing(null)} />
-          ) : selected ? (
-            <>
-              <div className="row">
-                <button className="primary" onClick={() => pin(selected.id === pinnedId ? null : selected.id)}>
-                  {selected.id === pinnedId ? "Unpin from overlay" : "Pin to overlay"}
-                </button>
-                <button onClick={() => setEditing(selected)}>Edit</button>
-                <button className="danger" onClick={() => remove(selected.id)}>
-                  Delete
-                </button>
-              </div>
-              <CompCard comp={selected} />
-            </>
-          ) : (
-            <p className="muted">Pick a comp on the left, or add a new one.</p>
-          )}
-          {inGame && (
-            <p className="muted small">
-              In game, the overlay only shows the comp you pinned. Riot's TFT policy doesn't allow live advice based on
-              your board.
-            </p>
-          )}
-        </section>
-      </main>
+          <section className="content">
+            {editing ? (
+              <CompEditor comp={editing} onSave={saveEdited} onCancel={() => setEditing(null)} />
+            ) : selected ? (
+              <>
+                <div className="row">
+                  <button className="primary" onClick={() => pin(selected.id === pinnedId ? null : selected.id)}>
+                    {selected.id === pinnedId ? "Unpin from overlay" : "Pin to overlay"}
+                  </button>
+                  <button onClick={() => setEditing(selected)}>Edit</button>
+                  <button className="danger" onClick={() => remove(selected.id)}>
+                    Delete
+                  </button>
+                </div>
+                <CompCard comp={selected} />
+              </>
+            ) : (
+              <p className="muted">Pick a comp on the left, or add a new one.</p>
+            )}
+            {inGame && (
+              <p className="muted small">
+                In game, the overlay only shows the comp you pinned. Riot's TFT policy doesn't allow live advice based
+                on your board.
+              </p>
+            )}
+          </section>
+        </main>
+      )}
 
       <footer className="legal">
         Overylay isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone

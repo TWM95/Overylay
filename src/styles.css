@@ -81,3 +81,30 @@ body.overlay-body, body.overlay-body #root { background: transparent; }
 .comp-card.compact h3 { font-size: 14px; }
 .comp-card.compact .units li { padding: 3px 0; }
 .overlay-hint { margin: 4px 2px 0; font-size: 10px; color: rgba(231, 233, 238, 0.55); }
+
+/* Tabs */
+.tabs { display: flex; gap: 4px; }
+.tabs button { background: none; border-color: transparent; }
+.tabs button.active { background: var(--panel-2); border-color: #2c3140; }
+main.content { flex: 1; min-height: 0; }
+
+/* League champ select helper */
+.champ, .champ-intro { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.champ-head { display: flex; align-items: center; gap: 12px; }
+.panel { background: var(--panel); border: 1px solid #232733; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.icon { border-radius: 4px; background: var(--panel-2); display: inline-block; vertical-align: middle; flex: none; }
+.runes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.rune-col { display: flex; flex-direction: column; gap: 6px; }
+.rune { display: flex; align-items: center; gap: 8px; }
+.rune.keystone { font-weight: 600; }
+.shards { display: flex; gap: 6px; margin-top: 4px; }
+.item-row { display: flex; align-items: center; gap: 12px; }
+.item-label { width: 48px; color: var(--muted); font-size: 12px; }
+.item-icons { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.item { display: inline-flex; align-items: center; gap: 6px; }
+.skills { font-weight: 600; letter-spacing: 1px; }
+.toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+.confirm { border: 1px solid var(--medium); border-radius: 8px; padding: 10px; }
+.confirm p { margin: 0 0 8px; }
+.error { color: var(--danger); margin: 0; }

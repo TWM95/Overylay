@@ -12,7 +12,14 @@ fn main() {
     // Only commands listed here can be called from the UI, and each window
     // must also be granted them in capabilities/*.json.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&["get_league_status", "toggle_overlay"]),
+        tauri_build::AppManifest::new().commands(&[
+            "get_league_status",
+            "toggle_overlay",
+            "get_champ_runes",
+            "get_item_build",
+            "get_client_images",
+            "import_rune_page",
+        ]),
     ))
     .expect("failed to run tauri-build");
 }

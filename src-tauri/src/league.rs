@@ -7,7 +7,9 @@
 //!   tricked into talking to anything else.
 //! - Game memory is never read. That is blocked by Vanguard and against Riot policy.
 
+use crate::champ::ChampSelectPick;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{path::Path, time::Duration};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
@@ -30,6 +32,10 @@ pub struct LeagueStatus {
     /// `CLASSIC`, `ARAM`, `TFT`, ... when a lobby or game exists.
     pub game_mode: Option<String>,
     pub queue_id: Option<i64>,
+    /// 11 is Summoner's Rift, 12 is Howling Abyss (ARAM).
+    pub map_id: Option<i64>,
+    /// Your pick, only while in champ select.
+    pub champ_select: Option<ChampSelectPick>,
     pub error: Option<String>,
 }
 
@@ -50,6 +56,7 @@ struct GameData {
 struct Queue {
     id: Option<i64>,
     game_mode: Option<String>,
+    map_id: Option<i64>,
 }
 
 /// Parses the client's `lockfile`: `name:pid:port:password:protocol`.
@@ -146,6 +153,7 @@ pub async fn fetch_status(http: &reqwest::Client, creds: &Credentials) -> League
                 status.phase = session.phase;
                 let queue = session.game_data.and_then(|g| g.queue);
                 status.queue_id = queue.as_ref().and_then(|q| q.id);
+                status.map_id = queue.as_ref().and_then(|q| q.map_id).filter(|m| *m > 0);
                 status.game_mode = queue.and_then(|q| q.game_mode).filter(|m| !m.is_empty());
             }
             Err(e) => status.error = Some(format!("Unexpected client response: {e}")),
@@ -153,7 +161,73 @@ pub async fn fetch_status(http: &reqwest::Client, creds: &Credentials) -> League
         Ok(r) => status.error = Some(format!("Client returned HTTP {}", r.status())),
         Err(e) => status.error = Some(format!("Could not reach client: {e}")),
     }
+    if status.phase.as_deref() == Some("ChampSelect") {
+        status.champ_select = crate::champ::fetch_pick(&Lcu { http, creds }).await;
+    }
     status
+}
+
+/// A logged-in connection to the League client for one round of requests.
+pub struct Lcu<'a> {
+    pub http: &'a reqwest::Client,
+    pub creds: &'a Credentials,
+}
+
+impl Lcu<'_> {
+    fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+        debug_assert!(path.starts_with('/'));
+        self.http
+            .request(
+                method,
+                format!("https://127.0.0.1:{}{path}", self.creds.port),
+            )
+            .basic_auth("riot", Some(&self.creds.password))
+    }
+
+    async fn check(res: reqwest::Result<reqwest::Response>) -> Result<reqwest::Response, String> {
+        let res = res.map_err(|e| format!("Could not reach the League client: {e}"))?;
+        if res.status().is_success() {
+            return Ok(res);
+        }
+        let status = res.status();
+        let body = res.text().await.unwrap_or_default();
+        let message = serde_json::from_str::<Value>(&body)
+            .ok()
+            .and_then(|v| v.get("message").and_then(Value::as_str).map(String::from))
+            .unwrap_or_default();
+        Err(format!("League client returned HTTP {status} {message}")
+            .trim()
+            .to_string())
+    }
+
+    pub async fn get(&self, path: &str) -> Result<Value, String> {
+        Self::check(self.request(reqwest::Method::GET, path).send().await)
+            .await?
+            .json()
+            .await
+            .map_err(|e| format!("Unexpected client response: {e}"))
+    }
+
+    pub async fn get_bytes(&self, path: &str) -> Result<Vec<u8>, String> {
+        let bytes = Self::check(self.request(reqwest::Method::GET, path).send().await)
+            .await?
+            .bytes()
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(bytes.to_vec())
+    }
+
+    /// Sends JSON with `POST` or `PUT`. Returns the reply, or `null` if it's empty.
+    pub async fn send(&self, method: &str, path: &str, body: &Value) -> Result<Value, String> {
+        let method = match method {
+            "POST" => reqwest::Method::POST,
+            "PUT" => reqwest::Method::PUT,
+            _ => return Err("Unsupported method".into()),
+        };
+        let res = Self::check(self.request(method, path).json(body).send().await).await?;
+        let text = res.text().await.unwrap_or_default();
+        Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+    }
 }
 
 #[cfg(test)]

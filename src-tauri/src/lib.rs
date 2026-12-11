@@ -1,4 +1,6 @@
+mod champ;
 mod league;
+mod opgg;
 
 #[cfg(test)]
 mod tests {
@@ -22,20 +24,154 @@ mod tests {
     }
 }
 
-use league::LeagueStatus;
-use std::{sync::Mutex, time::Duration};
+use champ::{ChampRunes, ImportResult, RunePageInput};
+use league::{Credentials, Lcu, LeagueStatus};
+use opgg::{ItemBuild, OpggClient};
+use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 
 /// Latest known client status, shared with the `get_league_status` command.
-#[derive(Default)]
 struct AppState {
     status: Mutex<LeagueStatus>,
+    /// Kept in memory only, refreshed every poll, never written to disk.
+    creds: Mutex<Option<Credentials>>,
+    /// Pinned to Riot's local certificate, for 127.0.0.1 only.
+    lcu_http: reqwest::Client,
+    opgg: OpggClient,
+    images: Mutex<HashMap<String, String>>,
+}
+
+impl AppState {
+    fn new() -> Self {
+        Self {
+            status: Mutex::default(),
+            creds: Mutex::default(),
+            lcu_http: league::http_client().expect("riotgames.pem should parse"),
+            opgg: OpggClient::new().expect("TLS setup for OP.GG"),
+            images: Mutex::default(),
+        }
+    }
+
+    fn creds(&self) -> Result<Credentials, String> {
+        self.creds
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| "The League client isn't running.".into())
+    }
 }
 
 #[tauri::command]
 fn get_league_status(state: State<'_, AppState>) -> LeagueStatus {
     state.status.lock().unwrap().clone()
+}
+
+/// Riot's own recommended rune pages (and summoner spells) for a champion.
+#[tauri::command]
+async fn get_champ_runes(
+    state: State<'_, AppState>,
+    champion_id: i64,
+    position: String,
+    map_id: i64,
+) -> Result<ChampRunes, String> {
+    let creds = state.creds()?;
+    let lcu = Lcu {
+        http: &state.lcu_http,
+        creds: &creds,
+    };
+    champ::recommended_runes(&lcu, champion_id, &position, map_id).await
+}
+
+/// Popular items from OP.GG, with names and icons from the League client.
+#[tauri::command]
+async fn get_item_build(
+    state: State<'_, AppState>,
+    champion_id: i64,
+    position: String,
+    game_mode: String,
+) -> Result<ItemBuild, String> {
+    let mode =
+        champ::opgg_game_mode(&game_mode).ok_or("OP.GG has no item builds for this game mode.")?;
+    let creds = state.creds()?;
+    let lcu = Lcu {
+        http: &state.lcu_http,
+        creds: &creds,
+    };
+    let champion = champ::champion(&lcu, champion_id).await?;
+    let names = opgg::champion_tokens(&champion.name, &champion.alias);
+    let mut build = state
+        .opgg
+        .item_build(
+            champion_id,
+            &names,
+            champ::opgg_position(&position, mode),
+            mode,
+        )
+        .await?;
+    if let Ok(items) = champ::item_icons(&lcu).await {
+        for set in build.sets_mut() {
+            set.icons = set
+                .ids
+                .iter()
+                .map(|id| items.get(id).map(|i| i.1.clone()).unwrap_or_default())
+                .collect();
+            for (i, id) in set.ids.iter().enumerate() {
+                if let Some((name, _)) = items.get(id).filter(|(n, _)| !n.is_empty()) {
+                    if i < set.names.len() {
+                        set.names[i] = name.clone();
+                    } else {
+                        set.names.push(name.clone());
+                    }
+                }
+            }
+        }
+    }
+    Ok(build)
+}
+
+/// Client images (champion, rune, item, spell icons) as `data:` URLs.
+#[tauri::command]
+async fn get_client_images(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<HashMap<String, String>, String> {
+    let creds = state.creds()?;
+    let lcu = Lcu {
+        http: &state.lcu_http,
+        creds: &creds,
+    };
+    let mut out = HashMap::new();
+    for path in paths.into_iter().take(64) {
+        if let Some(url) = state.images.lock().unwrap().get(&path) {
+            out.insert(path, url.clone());
+            continue;
+        }
+        if let Ok(url) = champ::asset_data_url(&lcu, &path).await {
+            state
+                .images
+                .lock()
+                .unwrap()
+                .insert(path.clone(), url.clone());
+            out.insert(path, url);
+        }
+    }
+    Ok(out)
+}
+
+/// Saves a rune page in the client and makes it your current page.
+#[tauri::command]
+async fn import_rune_page(
+    state: State<'_, AppState>,
+    page: RunePageInput,
+    replace_current: bool,
+) -> Result<ImportResult, String> {
+    let creds = state.creds()?;
+    let lcu = Lcu {
+        http: &state.lcu_http,
+        creds: &creds,
+    };
+    champ::import_rune_page(&lcu, &page, replace_current).await
 }
 
 #[tauri::command]
@@ -79,22 +215,18 @@ fn hide_overlay(app: &AppHandle) -> tauri::Result<()> {
 /// Polls the League client every 2 seconds and emits `league-status` on change.
 fn start_league_watcher(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let http = match league::http_client() {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("TLS setup failed: {e}");
-                return;
-            }
-        };
+        let http = app.state::<AppState>().lcu_http.clone();
         let mut sys = sysinfo::System::new();
         let mut tick = tokio::time::interval(Duration::from_secs(2));
         loop {
             tick.tick().await;
-            let status = match league::find_client(&mut sys) {
-                Some(creds) => league::fetch_status(&http, &creds).await,
+            let creds = league::find_client(&mut sys);
+            let status = match &creds {
+                Some(creds) => league::fetch_status(&http, creds).await,
                 None => LeagueStatus::default(),
             };
             let state = app.state::<AppState>();
+            *state.creds.lock().unwrap() = creds;
             let changed = {
                 let mut current = state.status.lock().unwrap();
                 let changed = *current != status;
@@ -116,7 +248,7 @@ pub fn run() {
     let toggle_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
 
     tauri::Builder::default()
-        .manage(AppState::default())
+        .manage(AppState::new())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_shortcuts([toggle_shortcut])
@@ -128,7 +260,14 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![get_league_status, toggle_overlay])
+        .invoke_handler(tauri::generate_handler![
+            get_league_status,
+            toggle_overlay,
+            get_champ_runes,
+            get_item_build,
+            get_client_images,
+            import_rune_page
+        ])
         // Closing the main window quits the app, even while the hidden overlay exists.
         .on_window_event(|window, event| {
             if window.label() == "main"

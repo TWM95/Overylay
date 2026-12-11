@@ -4,8 +4,76 @@ export interface LeagueStatus {
   phase: string | null;
   gameMode: string | null;
   queueId: number | null;
+  /** 11 is Summoner's Rift, 12 is Howling Abyss (ARAM). */
+  mapId: number | null;
+  /** Your pick, only while in champ select. */
+  champSelect: ChampSelectPick | null;
   error: string | null;
 }
+
+export interface ChampSelectPick {
+  championId: number;
+  locked: boolean;
+  /** "top", "jungle", "middle", "bottom", "utility", or "" in blind pick and ARAM. */
+  position: string;
+}
+
+/** Mirrors the structs in src-tauri/src/champ.rs and opgg.rs. */
+export interface Champion {
+  id: number;
+  name: string;
+  alias: string;
+  squarePortraitPath: string;
+}
+
+export interface Perk {
+  id: number;
+  name: string;
+  iconPath: string;
+}
+
+export interface SummonerSpell {
+  id: number;
+  name: string;
+  iconPath: string;
+}
+
+export interface RunePage {
+  position: string;
+  isDefault: boolean;
+  primaryStyleId: number;
+  subStyleId: number;
+  perks: Perk[];
+  summonerSpells: SummonerSpell[];
+}
+
+export interface ChampRunes {
+  champion: Champion;
+  pages: RunePage[];
+}
+
+export interface ItemSet {
+  ids: number[];
+  names: string[];
+  icons: string[];
+  games: number;
+  winRate: number | null;
+}
+
+export interface ItemBuild {
+  starter: ItemSet | null;
+  boots: ItemSet | null;
+  core: ItemSet | null;
+  situational: ItemSet[];
+  skillPriority: string[];
+  winRate: number | null;
+  games: number | null;
+}
+
+export type ImportResult =
+  | { kind: "created"; pageName: string }
+  | { kind: "updated"; pageName: string }
+  | { kind: "needsReplace"; replaceName: string };
 
 export interface CompUnit {
   name: string;
