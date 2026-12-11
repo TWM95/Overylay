@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "overlay-window",
-  "description": "Overlay window: listens for events. In move mode it can drag and resize itself, leave move mode, and reset its position. It can read the TFT item recipes. It cannot call any other app command.",
+  "description": "Overlay window: listens for events, reads the client status, and gets the League build card and your bought items during a League game (read-only), and reads the TFT item recipes. In move mode it can drag and resize itself, leave move mode, and reset its position. It cannot call any other app command.",
   "windows": [
     "overlay"
   ],
@@ -10,6 +10,9 @@
     "core:event:allow-unlisten",
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
+    "allow-get-league-status",
+    "allow-get-game-build",
+    "allow-get-owned-items",
     "allow-set-overlay-move-mode",
     "allow-reset-overlay-layout",
     "allow-get-tft-recipes"

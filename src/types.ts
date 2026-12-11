@@ -9,6 +9,8 @@ export interface LeagueStatus {
   /** Your pick, only while in champ select. */
   champSelect: ChampSelectPick | null;
   error: string | null;
+  /** What the overlay shows right now, or null when it's off. */
+  overlay: "comps" | "build" | null;
 }
 
 export interface ChampSelectPick {
@@ -68,6 +70,30 @@ export interface ItemBuild {
   skillPriority: string[];
   winRate: number | null;
   games: number | null;
+}
+
+/** Mirrors `BuildCard` in src-tauri/src/ingame.rs. Icons are data: URLs. */
+export interface CardItem {
+  id: number;
+  name: string;
+  icon: string;
+}
+
+export interface BuildCard {
+  champion: string;
+  portrait: string;
+  position: string;
+  gameMode: string;
+  starter: CardItem[];
+  core: CardItem[];
+  boots: CardItem[];
+  later: CardItem[];
+  skillPriority: string[];
+  games: number | null;
+  winRate: number | null;
+  note: string | null;
+  /** True when OP.GG couldn't be reached, so it's worth asking again soon. */
+  retry: boolean;
 }
 
 export type ImportResult =
