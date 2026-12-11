@@ -15,6 +15,8 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "get_league_status",
             "toggle_overlay",
+            "set_overlay_move_mode",
+            "reset_overlay_layout",
             "get_champ_runes",
             "get_item_build",
             "get_client_images",

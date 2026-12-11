@@ -1,6 +1,7 @@
 mod champ;
 mod league;
 mod opgg;
+mod overlay;
 mod updater;
 
 #[cfg(test)]
@@ -180,6 +181,28 @@ fn toggle_overlay(app: AppHandle) -> Result<bool, String> {
     toggle_overlay_window(&app).map_err(|e| e.to_string())
 }
 
+/// Turns move mode on or off. Returns whether it's on.
+#[tauri::command]
+fn set_overlay_move_mode(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    set_move_mode(&app, enabled).map_err(|e| e.to_string())
+}
+
+/// Puts the overlay back at its default spot and size.
+#[tauri::command]
+fn reset_overlay_layout(app: AppHandle) -> Result<(), String> {
+    overlay::reset(&app).map_err(|e| e.to_string())
+}
+
+fn set_move_mode(app: &AppHandle, enabled: bool) -> tauri::Result<bool> {
+    if enabled {
+        let allowed = comp_overlay_allowed(&app.state::<AppState>().status.lock().unwrap());
+        overlay::start_moving(app, allowed)
+    } else {
+        overlay::stop_moving(app)?;
+        Ok(false)
+    }
+}
+
 fn toggle_overlay_window(app: &AppHandle) -> tauri::Result<bool> {
     let Some(overlay) = app.get_webview_window("overlay") else {
         return Ok(false);
@@ -187,10 +210,12 @@ fn toggle_overlay_window(app: &AppHandle) -> tauri::Result<bool> {
     let show = !overlay.is_visible()?
         && comp_overlay_allowed(&app.state::<AppState>().status.lock().unwrap());
     if show {
+        overlay::keep_on_screen(&overlay)?;
         overlay.show()?;
         // Clicks pass through to the game so the overlay never steals input.
         overlay.set_ignore_cursor_events(true)?;
     } else {
+        overlay::stop_moving(app)?;
         overlay.hide()?;
     }
     app.emit("overlay-visibility", show)?;
@@ -207,6 +232,7 @@ fn hide_overlay(app: &AppHandle) -> tauri::Result<()> {
     if let Some(overlay) = app.get_webview_window("overlay")
         && overlay.is_visible()?
     {
+        overlay::stop_moving(app)?;
         overlay.hide()?;
         app.emit("overlay-visibility", false)?;
     }
@@ -255,16 +281,22 @@ fn start_league_watcher(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let toggle_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+    let move_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyM);
 
     tauri::Builder::default()
         .manage(AppState::new())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_shortcuts([toggle_shortcut])
+                .with_shortcuts([toggle_shortcut, move_shortcut])
                 .expect("valid shortcut")
                 .with_handler(move |app, shortcut, event| {
-                    if shortcut == &toggle_shortcut && event.state == ShortcutState::Pressed {
+                    if event.state != ShortcutState::Pressed {
+                        return;
+                    }
+                    if shortcut == &toggle_shortcut {
                         let _ = toggle_overlay_window(app);
+                    } else if shortcut == &move_shortcut {
+                        let _ = set_move_mode(app, !overlay::moving());
                     }
                 })
                 .build(),
@@ -273,6 +305,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_league_status,
             toggle_overlay,
+            set_overlay_move_mode,
+            reset_overlay_layout,
             get_champ_runes,
             get_item_build,
             get_client_images,
@@ -285,6 +319,8 @@ pub fn run() {
             if window.label() == "main"
                 && matches!(event, tauri::WindowEvent::CloseRequested { .. })
             {
+                // Saves the overlay's spot if you quit while moving it.
+                let _ = overlay::stop_moving(window.app_handle());
                 window.app_handle().exit(0);
             }
         })
@@ -292,6 +328,7 @@ pub fn run() {
             if let Some(overlay) = app.get_webview_window("overlay") {
                 overlay.set_ignore_cursor_events(true)?;
             }
+            overlay::restore(app.handle())?;
             start_league_watcher(app.handle().clone());
             Ok(())
         })

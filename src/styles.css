@@ -76,7 +76,23 @@ kbd { font-size: 11px; color: var(--muted); margin-left: 6px; }
 /* Overlay window: transparent background, semi-opaque card. */
 body.overlay-body, body.overlay-body #root { background: transparent; }
 :root:has(body.overlay-body) { background: transparent; }
-.overlay { padding: 6px; }
+.overlay { padding: 6px; height: 100vh; overflow: hidden; position: relative; }
+.overlay.moving {
+  cursor: move; user-select: none;
+  background: rgba(16, 18, 24, 0.35);
+  outline: 2px dashed var(--accent); outline-offset: -2px;
+}
+.move-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  margin-bottom: 6px; padding: 6px 8px; border-radius: 6px;
+  background: rgba(16, 18, 24, 0.92); font-size: 11px;
+}
+.move-actions { display: flex; gap: 4px; flex: none; }
+.move-bar button { padding: 2px 8px; font-size: 11px; cursor: pointer; }
+.resize-grip {
+  position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-bottom-right-radius: 4px;
+}
 .overlay .comp-card { background: rgba(16, 18, 24, 0.82); padding: 10px; }
 .comp-card.compact h3 { font-size: 14px; }
 .comp-card.compact .units li { padding: 3px 0; }

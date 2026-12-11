@@ -16,6 +16,7 @@ export default function MainApp() {
   const [pinnedId, setPinnedId] = useState<string | null>(loadPinnedId);
   const [editing, setEditing] = useState<Comp | null>(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
+  const [overlayMoving, setOverlayMoving] = useState(false);
   const [tab, setTab] = useState<"tft" | "league">("tft");
 
   // Jump to the League helper when a League champ select starts.
@@ -30,9 +31,11 @@ export default function MainApp() {
       .catch(() => {});
     const unStatus = listen<LeagueStatus>("league-status", (e) => setStatus(e.payload));
     const unVis = listen<boolean>("overlay-visibility", (e) => setOverlayVisible(e.payload));
+    const unMove = listen<boolean>("overlay-move-mode", (e) => setOverlayMoving(e.payload));
     return () => {
       unStatus.then((f) => f());
       unVis.then((f) => f());
+      unMove.then((f) => f());
     };
   }, []);
 
@@ -93,6 +96,26 @@ export default function MainApp() {
         >
           {overlayVisible ? "Hide overlay" : "Show overlay"} <kbd>Ctrl+Shift+O</kbd>
         </button>
+        <button
+          className={overlayMoving ? "primary" : undefined}
+          disabled={!overlayAllowed && !overlayMoving}
+          title="Drag and resize the overlay. It remembers where you put it."
+          onClick={() =>
+            invoke<boolean>("set_overlay_move_mode", { enabled: !overlayMoving })
+              .then(setOverlayMoving)
+              .catch(() => {})
+          }
+        >
+          {overlayMoving ? "Done moving" : "Move overlay"} <kbd>Ctrl+Shift+M</kbd>
+        </button>
+        {overlayMoving && (
+          <button
+            title="Put the overlay back at its default spot and size"
+            onClick={() => invoke("reset_overlay_layout").catch(() => {})}
+          >
+            Reset position
+          </button>
+        )}
       </header>
 
       <UpdateBanner />
