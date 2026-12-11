@@ -6,6 +6,7 @@ A personal, ad-free overlay for **Teamfight Tactics** and **League of Legends** 
 
 - **Client detection:** finds the running League client and shows the current phase (lobby, queue, champ select, in game) and mode (TFT or League).
 - **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC.
+- **League champ select helper:** when you lock in a champion, the **League champ select** tab shows Riot's recommended runes and summoner spells, a popular item build and skill order, and an **Import runes** button that saves the page into your client.
 - **Overlay:** pin one comp and press **Ctrl+Shift+O** to show it on top of the game. The overlay is click-through, so it never steals your mouse. Run the game in **borderless** or **windowed** mode; exclusive fullscreen hides other windows.
 
 ## Staying within Riot's rules
@@ -15,17 +16,21 @@ The app only uses what Riot officially exposes on your own PC, and never reads g
 | Data | Source |
 | --- | --- |
 | Client phase and mode | League Client API on `127.0.0.1` |
+| Champ select pick, recommended runes and spells, rune import, item/rune/champion names and icons | League Client API on `127.0.0.1` (Riot's own recommendations) |
+| Item build and skill order | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`), optional |
 | In-game data (later) | Live Client Data API on `127.0.0.1:2999` |
 
 In game, TFT overlays may only show static guides you picked before the game. No board-based advice, no scouting, no Legend win rates. See the [TFT policy](https://support-developer.riotgames.com/hc/en-us/articles/22698732381587-Teamfight-Tactics).
 
 ## Security
 
-- No ads, analytics, or telemetry. The app makes no internet requests at runtime.
+- No ads, analytics, or telemetry.
+- The only internet request is the optional item build lookup from OP.GG during champ select. It sends just the champion, role and mode (never your Riot ID or account), uses HTTPS with standard certificates, follows no redirects, and is cached for an hour. Untick **Get items from OP.GG** in the League tab to turn it off.
 - Talks only to `127.0.0.1` over HTTPS, trusting **only** Riot's local root certificate (`src-tauri/certs/riotgames.pem`). System CAs are disabled for these calls.
 - Client credentials are read from the running client each time and never stored.
 - Strict content security policy: the UI can load only its own bundled files.
-- The UI can call only two backend commands (`get_league_status`, `toggle_overlay`), and only from the main window. The overlay window can only listen for events. See `src-tauri/capabilities/`.
+- The UI can call only the backend commands listed in `src-tauri/build.rs`, and only from the main window. Client images can only be read from the client's `/lol-game-data/assets/` folder.
+- Importing runes never overwrites one of your own pages without asking. It reuses the page named `Overylay: …` if there is one, otherwise uses a free slot, otherwise asks before replacing your current page. The overlay window can only listen for events. See `src-tauri/capabilities/`.
 - Tauri is pinned to 2.11.1 or newer (fixes CVE-2026-42184). Dependabot opens weekly update PRs and CI fails on high-severity `npm audit` findings.
 
 ## Setup (Windows)
@@ -74,8 +79,6 @@ cd Overylay
 ```
 
 The repo is private, so the first time Git opens a browser window asking you to sign in to GitHub. Sign in and approve it.
-
-> **Until PR 1 is merged**, the app's code is on a branch. Run `git checkout feat/tauri-scaffold` once. After the merge you can skip this.
 
 **Success:** run `dir`. You should see files such as `package.json` and `README.md`, plus folders `src` and `src-tauri`.
 
@@ -136,13 +139,16 @@ npm install
 | --- | --- |
 | `src/` | React UI. `MainApp.tsx` is the main window, `Overlay.tsx` the overlay. |
 | `src-tauri/src/league.rs` | Finds the client and reads its phase. |
+| `src-tauri/src/champ.rs` | Champ select pick, Riot's recommended runes, rune import. |
+| `src-tauri/src/opgg.rs` | Item builds from OP.GG. |
+| `src/ChampSelect.tsx` | The League champ select tab. |
 | `src-tauri/src/lib.rs` | App setup, overlay toggle, hotkey, background polling. |
 | `src-tauri/capabilities/` | What each window is allowed to call. |
 | `src-tauri/tauri.conf.json` | Windows, CSP, bundle settings. |
 
 ## Roadmap
 
-1. Champ select: runes, summoners, skill order, and one-click rune import.
+1. ~~Champ select: runes, summoners, skill order, and one-click rune import.~~ Done.
 2. In-game League build panel from the Live Client Data API.
 3. Personal match history from the Riot API (personal key, kept out of the app).
 4. Path of Exile price-check hotkey.

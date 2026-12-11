@@ -18,10 +18,12 @@ tauri = { version = "2.11.1", features = [] }
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# rustls only, no system roots: we trust exactly one CA (Riot's local root).
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots", "json"] }
+# rustls only. The League client connection trusts exactly one CA (Riot's local
+# root, see league.rs). The OP.GG connection uses the bundled Mozilla CA list.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots", "rustls-tls-webpki-roots", "json"] }
+base64 = "0.22"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "sync"] }
 
 [profile.release]
 codegen-units = 1
