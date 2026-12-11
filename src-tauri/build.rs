@@ -29,6 +29,7 @@ fn main() {
             "dismiss_post_game",
             "get_tft_recipes",
             "get_tft_tiers",
+            "get_tft_meta_comps",
             "check_for_update",
             "install_update",
         ]),

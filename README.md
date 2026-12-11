@@ -8,6 +8,7 @@ The full list, grouped by game and with every hotkey, is in **[FEATURES.md](FEAT
 
 - **Client detection:** finds the running League client and shows the current phase (lobby, queue, champ select, in game) and mode (TFT or League).
 - **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC.
+- **TFT meta comps:** the **TFT meta** tab lists the current top comps from OP.GG (units, carry items, traits, difficulty, average place, top 4 rate). **Pin to overlay** copies one into your comps and pins it for in-game use.
 - **League champ select helper:** when you lock in a champion, the **League champ select** tab shows Riot's recommended runes and summoner spells, a popular item build and skill order, an **Import runes** button that saves the page into your client, and an **Import items** button that puts the item build in the in-game shop as an item set (optionally automatic when you lock in).
 - **In-game League build:** once a League game starts, **Ctrl+Shift+O** shows your item build (starting items, core, boots, later items, skill order) instead of TFT comps. It uses the champion you locked in champ select, or asks the client if you started Overylay mid-game. Items you've already bought are dimmed with a tick.
 - **Overlay:** pin one comp and press **Ctrl+Shift+O** to show it on top of the game. The overlay is click-through, so it never steals your mouse. Run the game in **borderless** or **windowed** mode; exclusive fullscreen hides other windows.
@@ -27,6 +28,7 @@ The app only uses what Riot officially exposes on your own PC, and never reads g
 | TFT item recipes and icons | [Community Dragon](https://www.communitydragon.org/) (`raw.communitydragon.org`), which republishes the game's own TFT data files each patch |
 | TFT item tiers (average placement) and the augment list | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`). No augment stats, and no win rates for Legends or Legend augments ([Riot's TFT policy](https://support-developer.riotgames.com/hc/en-us/articles/22698732381587-Teamfight-Tactics)) |
 | Item build and skill order | [OP.GG's public MCP server](https://github.com/opgginc/opgg-mcp) (`mcp-api.op.gg`), optional |
+| TFT meta comps and their item and trait names | OP.GG's public MCP server (`tft_list_meta_decks`, `tft_list_item_combinations`) |
 | Your champion in a game you joined before opening Overylay | League Client API on `127.0.0.1` |
 | Which items you've bought (your own inventory only) | Live Client Data API on `127.0.0.1:2999` |
 | Your match history and post-game summary (your own row only, no MMR or rank estimates) | League Client API on `127.0.0.1` (the client's own match history, no Riot API key) |
@@ -39,7 +41,8 @@ In game, TFT overlays may only show static guides you picked before the game. No
 
 - No ads, analytics, or telemetry.
 - Installed copies check `github.com/TWM95/Overylay/releases` once at startup for a newer version. Nothing about you is sent. An update is only installed if its signature matches the public key built into the app, and the signature must name the same version the release claims (so an old release can't be passed off as new). Builds you run with `npm run tauri dev` never check.
-- The only other internet request is the optional item build lookup from OP.GG during champ select. It sends just the champion, role and mode (never your Riot ID or account), uses HTTPS with standard certificates, follows no redirects, and is cached for an hour. Untick **Get items from OP.GG** in the League tab to turn it off.
+- Another internet request is the optional item build lookup from OP.GG during champ select. It sends just the champion, role and mode (never your Riot ID or account), uses HTTPS with standard certificates, follows no redirects, and is cached for an hour. Untick **Get items from OP.GG** in the League tab to turn it off.
+- TFT meta comps are fetched from the same OP.GG server only when you open the **TFT meta** tab, and kept in memory for an hour. Nothing about you is sent (only the app's name and version, which OP.GG asks apps to include).
 - TFT item recipes are downloaded from `raw.communitydragon.org` only when you open the **TFT items** tab or turn the recipes on in the overlay, then saved (`tft-recipes.json` in the app's config folder) and rechecked at most every 12 hours. Nothing about you is sent. HTTPS only, redirects only within Community Dragon, and the download is size-capped. If it can't be reached, the last saved copy is used.
 - Talks only to `127.0.0.1` over HTTPS, trusting **only** Riot's local root certificate (`src-tauri/certs/riotgames.pem`). System CAs are disabled for these calls.
 - Client credentials are read from the running client each time and never stored.
