@@ -4,6 +4,8 @@ A personal, ad-free overlay for **Teamfight Tactics** and **League of Legends** 
 
 ## What works now
 
+The full list, grouped by game and with every hotkey, is in **[FEATURES.md](FEATURES.md)**.
+
 - **Client detection:** finds the running League client and shows the current phase (lobby, queue, champ select, in game) and mode (TFT or League).
 - **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC.
 - **League champ select helper:** when you lock in a champion, the **League champ select** tab shows Riot's recommended runes and summoner spells, a popular item build and skill order, and an **Import runes** button that saves the page into your client.
