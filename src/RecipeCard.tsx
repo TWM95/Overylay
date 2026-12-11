@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { pairKey } from "./recipes";
 import type { TftItem, TftRecipes } from "./types";
 
-function ItemIcon({ item, size }: { item: TftItem; size: number }) {
+export function ItemIcon({ item, size }: { item: TftItem; size: number }) {
   if (item.icon) {
     return <img className="icon" src={item.icon} width={size} height={size} alt={item.name} title={item.name} />;
   }

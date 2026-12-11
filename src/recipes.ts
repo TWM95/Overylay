@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { TftRecipes } from "./types";
+import type { TftRecipes, TftTiers } from "./types";
 
 const SHOW_KEY = "overylay.overlayRecipes.v1";
 
@@ -21,4 +21,9 @@ export function fetchRecipes(refresh = false): Promise<TftRecipes> {
 /** Key for a pair of components, in either order. */
 export function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+/** Item tiers and augments from the app (saved copy if recent). `refresh` checks OP.GG now. */
+export function fetchTiers(refresh = false): Promise<TftTiers> {
+  return invoke<TftTiers>("get_tft_tiers", { refresh });
 }

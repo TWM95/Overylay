@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Main window: read client status, toggle, move and reset the overlay, send the pinned comp, the League champ select helper, TFT item recipes, TFT meta comps from OP.GG, match history and the post-game summary, and installing signed updates.",
+  "description": "Main window: read client status, toggle, move and reset the overlay, send the pinned comp, the League champ select helper, TFT item recipes, the TFT item and augment tier list and TFT meta comps from OP.GG, match history and the post-game summary, and installing signed updates.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -18,6 +18,7 @@
     "allow-get-post-game",
     "allow-dismiss-post-game",
     "allow-get-tft-recipes",
+    "allow-get-tft-tiers",
     "allow-get-tft-meta-comps",
     "allow-check-for-update",
     "allow-install-update"
