@@ -163,7 +163,13 @@ mod tests {
     #[test]
     fn parses_lockfile() {
         let c = parse_lockfile("LeagueClient:1234:54321:s3cr3t:https\n").unwrap();
-        assert_eq!(c, Credentials { port: 54321, password: "s3cr3t".into() });
+        assert_eq!(
+            c,
+            Credentials {
+                port: 54321,
+                password: "s3cr3t".into()
+            }
+        );
     }
 
     #[test]
@@ -175,9 +181,20 @@ mod tests {
 
     #[test]
     fn parses_client_args() {
-        let args = ["LeagueClientUx.exe", "--app-port=60000", "--remoting-auth-token=abc", "--x=y"];
+        let args = [
+            "LeagueClientUx.exe",
+            "--app-port=60000",
+            "--remoting-auth-token=abc",
+            "--x=y",
+        ];
         let c = parse_args(&args).unwrap();
-        assert_eq!(c, Credentials { port: 60000, password: "abc".into() });
+        assert_eq!(
+            c,
+            Credentials {
+                port: 60000,
+                password: "abc".into()
+            }
+        );
     }
 
     #[test]

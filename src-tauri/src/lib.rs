@@ -87,6 +87,14 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![get_league_status, toggle_overlay])
+        // Closing the main window quits the app, even while the hidden overlay exists.
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+            {
+                window.app_handle().exit(0);
+            }
+        })
         .setup(|app| {
             if let Some(overlay) = app.get_webview_window("overlay") {
                 overlay.set_ignore_cursor_events(true)?;
