@@ -69,6 +69,11 @@ proves the pipeline works. Real tiers need tens of thousands of games.
 - **Mayhem: augments for everyone.** 50 games, queue 2400, game mode `KIWI`,
   500 player rows (all 10 players per game). Every row has `playerAugment1..6`
   filled, plus `playerSubteamId` and `subteamPlacement`.
+- **Standalone TFT client: no local API.** With it open, the only Riot program
+  with a local API besides the League client is `Riot Client.exe` (the
+  launcher), which has no match history. The League client still lists TFT games
+  from both clients (sets 18 and 19, newest from the same day), still without
+  augments.
 
 ## Unknown until tested
 
