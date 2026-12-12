@@ -13,9 +13,9 @@ unknown until we use a key, and what's left to build.
   Unit tested on made-up games. Not used by the app yet.
 - `src-tauri/examples/augment_tiers.rs`: runs that on a folder of saved games.
 - `scripts/probe-augments.mjs` (`npm run probe-augments`): asks your own League
-  client and the standalone TFT client (whichever is open)
-  (no key) for your recent TFT and Mayhem games, reports which augment
-  fields are there and filled, and saves the games for the example above.
+  client and the standalone TFT client, whichever is open (no key), for your
+  recent TFT and Mayhem games, reports which augment fields are there and
+  filled, and saves the games for the example above.
 
 To try it on your PC with the League client open:
 
