@@ -65,4 +65,4 @@ The hotkeys work even while the game is focused. Set the game's **Window Mode** 
 These aren't available yet.
 
 - **Path of Exile:** a price-check hotkey. Not started yet.
-- **In-game TFT augment tier list (to consider).** A box you open yourself and search, showing tier letters only. Riot's TFT rules allow augment info that's available before the game, but nothing that pops up when augments are offered, and no Legend win rates. Still open: where the tiers come from (letters you set yourself, or our own tiers from Riot match data, which needs a Riot production key to share).
+- **Augment tier lists for TFT and ARAM: Mayhem (in progress).** A list in the main window, and a box you open yourself in game and search, showing tier letters (S to D) only. The letters will come from our own count of recent games (high-ranked ones for TFT) through Riot's official data, shared with friends. Riot's rules allow this for TFT, except Legend augments, and nothing may pop up when augments are offered. For Mayhem, Riot doesn't allow augment win rates, so it will show letters only, and only if Riot's data includes Mayhem games.
