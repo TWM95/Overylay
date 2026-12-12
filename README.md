@@ -7,7 +7,7 @@ A personal, ad-free overlay for **Teamfight Tactics** and **League of Legends** 
 The full list, grouped by game and with every hotkey, is in **[FEATURES.md](FEATURES.md)**.
 
 - **Client detection:** finds the running League client and shows the current phase (lobby, queue, champ select, in game) and mode (TFT or League).
-- **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC.
+- **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC. **Share** copies a comp as a short code a friend pastes in with **Paste a friend's comp**; no server involved.
 - **TFT meta comps:** the **TFT meta** tab lists the current top comps from OP.GG (units, carry items, traits, difficulty, average place, top 4 rate). **Pin to overlay** copies one into your comps and pins it for in-game use.
 - **League champ select helper:** when you lock in a champion, the **League champ select** tab shows Riot's recommended runes and summoner spells, a popular item build and skill order, an **Import runes** button that saves the page into your client, and an **Import items** button that puts the item build in the in-game shop as an item set (optionally automatic when you lock in).
 - **In-game League build:** once a League game starts, **Ctrl+Shift+O** shows your item build (starting items, core, boots, later items, skill order) instead of TFT comps. It uses the champion you locked in champ select, or asks the client if you started Overylay mid-game. Items you've already bought are dimmed with a tick.
