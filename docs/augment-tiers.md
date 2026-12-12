@@ -13,7 +13,8 @@ unknown until we use a key, and what's left to build.
   Unit tested on made-up games. Not used by the app yet.
 - `src-tauri/examples/augment_tiers.rs`: runs that on a folder of saved games.
 - `scripts/probe-augments.mjs` (`npm run probe-augments`): asks your own League
-  client (no key) for your recent TFT and Mayhem games, reports which augment
+  client and the standalone TFT client (whichever is open)
+  (no key) for your recent TFT and Mayhem games, reports which augment
   fields are there and filled, and saves the games for the example above.
 
 To try it on your PC with the League client open:
@@ -22,7 +23,7 @@ To try it on your PC with the League client open:
 npm run fetch-cert          # once
 npm run probe-augments      # writes augment-probe/report.txt and the games
 cd src-tauri
-cargo run --example augment_tiers -- ../augment-probe/tft tft --min-games 3
+cargo run --example augment_tiers -- ../augment-probe/tft-LeagueClientUxexe tft --min-games 3
 cargo run --example augment_tiers -- ../augment-probe/mayhem mayhem --min-games 3
 ```
 
