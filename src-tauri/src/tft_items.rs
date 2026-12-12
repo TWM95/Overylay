@@ -10,16 +10,15 @@
 //! `tft-recipes.json` in the app's config folder. It's refreshed at most every
 //! 12 hours, and the saved copy is used if Community Dragon can't be reached.
 
+use crate::saved;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    fs,
-    path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tokio::sync::Mutex;
 
 const HOST: &str = "raw.communitydragon.org";
@@ -475,29 +474,13 @@ impl TftItemsClient {
     }
 }
 
-fn cache_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join(FILE_NAME))
-}
-
 fn load(app: &AppHandle) -> Option<TftRecipes> {
-    let text = fs::read_to_string(cache_path(app)?).ok()?;
-    let saved: TftRecipes = serde_json::from_str(&text).ok()?;
+    let saved: TftRecipes = saved::read(app, FILE_NAME)?;
     (saved.version == CACHE_VERSION && !saved.recipes.is_empty()).then_some(saved)
 }
 
 fn save(app: &AppHandle, recipes: &TftRecipes) {
-    let Some(path) = cache_path(app) else { return };
-    let result = (|| -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec(recipes)?)?;
-        fs::rename(&tmp, &path)
-    })();
-    if let Err(e) = result {
-        eprintln!("Couldn't save the TFT item recipes: {e}");
-    }
+    saved::write(app, FILE_NAME, recipes, false, "the TFT item recipes");
 }
 
 #[cfg(test)]

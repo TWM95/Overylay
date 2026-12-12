@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
-import type { MouseEvent } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { dragWindow, resetOverlayLayout, resizeWindow, stopMoving, useAppEvent } from "./appEvents";
 import BuildCard from "./BuildCard";
 
 /** The card is designed at this width. Wider or narrower windows scale it up or down. */
@@ -10,10 +8,6 @@ const BASE_WIDTH = 320;
 
 function cardZoom() {
   return Math.min(3, Math.max(0.6, window.innerWidth / BASE_WIDTH));
-}
-
-function stopMoving() {
-  invoke("set_overlay_move_mode", { enabled: false }).catch(() => {});
 }
 
 /**
@@ -26,22 +20,19 @@ export default function Overlay() {
   const [zoom, setZoom] = useState(cardZoom);
   const [visible, setVisible] = useState(false);
 
+  // The TFT boxes share this event, so check that it's this window that's showing.
+  useAppEvent<boolean>("overlay-visibility", () => {
+    getCurrentWindow()
+      .isVisible()
+      .then(setVisible)
+      .catch(() => {});
+  });
+  useAppEvent<boolean>("overlay-move-mode", setMoving);
+
   useEffect(() => {
-    // The TFT boxes share this event, so check that it's this window that's showing.
-    const unVis = listen<boolean>("overlay-visibility", () => {
-      getCurrentWindow()
-        .isVisible()
-        .then(setVisible)
-        .catch(() => {});
-    });
-    const unMove = listen<boolean>("overlay-move-mode", (e) => setMoving(e.payload));
     const onResize = () => setZoom(cardZoom());
     window.addEventListener("resize", onResize);
-    return () => {
-      unVis.then((f) => f());
-      unMove.then((f) => f());
-      window.removeEventListener("resize", onResize);
-    };
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   // Enter or Escape finishes moving.
@@ -54,28 +45,13 @@ export default function Overlay() {
     return () => window.removeEventListener("keydown", onKey);
   }, [moving]);
 
-  function drag(e: MouseEvent) {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-    getCurrentWindow()
-      .startDragging()
-      .catch(() => {});
-  }
-
-  function resize(e: MouseEvent) {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    getCurrentWindow()
-      .startResizeDragging("SouthEast")
-      .catch(() => {});
-  }
-
   return (
-    <div className={moving ? "overlay moving" : "overlay"} onMouseDown={moving ? drag : undefined}>
+    <div className={moving ? "overlay moving" : "overlay"} onMouseDown={moving ? dragWindow : undefined}>
       {moving && (
         <div className="move-bar">
           <span>Drag to move. Drag the corner to resize.</span>
           <span className="move-actions">
-            <button onClick={() => invoke("reset_overlay_layout").catch(() => {})}>Reset</button>
+            <button onClick={resetOverlayLayout}>Reset</button>
             <button className="primary" onClick={stopMoving}>
               Done
             </button>
@@ -86,7 +62,7 @@ export default function Overlay() {
         <BuildCard visible={visible || moving} />
         <p className="overlay-hint">Ctrl+Shift+O to hide · Ctrl+Shift+M to move</p>
       </div>
-      {moving && <div className="resize-grip" onMouseDown={resize} title="Drag to resize" />}
+      {moving && <div className="resize-grip" onMouseDown={resizeWindow} title="Drag to resize" />}
     </div>
   );
 }

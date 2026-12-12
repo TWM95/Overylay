@@ -6,6 +6,7 @@ mod league;
 mod opgg;
 mod opgg_tft;
 mod overlay;
+mod saved;
 mod tft_assets;
 mod tft_items;
 mod tft_meta;
@@ -62,6 +63,7 @@ mod tests {
 }
 
 use champ::{ChampRunes, ImportResult, RunePageInput};
+use futures_util::{StreamExt, stream};
 use history::{MatchHistory, PostGame};
 use ingame::{BuildCard, RememberedPick};
 use item_sets::{ItemSetInput, ItemSetResult};
@@ -152,7 +154,33 @@ impl AppState {
             Err(_) => String::new(),
         }
     }
+
+    /// Swaps client image paths for `data:` URLs, fetching a few at a time.
+    async fn fill_images<'s>(
+        &self,
+        lcu: &Lcu<'_>,
+        icons: impl IntoIterator<Item = &'s mut String>,
+    ) {
+        let icons: Vec<&mut String> = icons.into_iter().collect();
+        let mut paths: Vec<String> = icons.iter().map(|s| s.to_string()).collect();
+        paths.sort();
+        paths.dedup();
+        let urls: HashMap<String, String> = stream::iter(paths)
+            .map(|path| async move {
+                let url = self.image(lcu, &path).await;
+                (path, url)
+            })
+            .buffer_unordered(IMAGE_FETCHES)
+            .collect()
+            .await;
+        for icon in icons {
+            *icon = urls.get(icon.as_str()).cloned().unwrap_or_default();
+        }
+    }
 }
+
+/// How many client images to fetch at once.
+const IMAGE_FETCHES: usize = 8;
 
 #[tauri::command]
 fn get_league_status(state: State<'_, AppState>) -> LeagueStatus {
@@ -194,18 +222,11 @@ async fn get_match_history(state: State<'_, AppState>) -> Result<MatchHistory, S
         Err(e) => out.tft_error = Some(e),
     }
     let data = history::GameData::load(&lcu, !out.league.is_empty(), !out.tft.is_empty()).await;
-    for game in &mut out.league {
-        data.fill_league(game);
-        for icon in history::league_icons_mut(game) {
-            *icon = state.image(&lcu, icon).await;
-        }
-    }
-    for game in &mut out.tft {
-        data.fill_tft(game);
-        for icon in history::tft_icons_mut(game) {
-            *icon = state.image(&lcu, icon).await;
-        }
-    }
+    out.league.iter_mut().for_each(|g| data.fill_league(g));
+    out.tft.iter_mut().for_each(|g| data.fill_tft(g));
+    let icons = (out.league.iter_mut().flat_map(history::league_icons_mut))
+        .chain(out.tft.iter_mut().flat_map(history::tft_icons_mut));
+    state.fill_images(&lcu, icons).await;
     Ok(out)
 }
 
@@ -306,15 +327,11 @@ fn on_game_end(app: &AppHandle) {
             match &mut game {
                 PostGame::League(g) => {
                     data.fill_league(g);
-                    for icon in history::league_icons_mut(g) {
-                        *icon = state.image(&lcu, icon).await;
-                    }
+                    state.fill_images(&lcu, history::league_icons_mut(g)).await;
                 }
                 PostGame::Tft(g) => {
                     data.fill_tft(g);
-                    for icon in history::tft_icons_mut(g) {
-                        *icon = state.image(&lcu, icon).await;
-                    }
+                    state.fill_images(&lcu, history::tft_icons_mut(g)).await;
                 }
             }
             state.post_game.lock().unwrap().last = Some(game.clone());
@@ -441,9 +458,8 @@ async fn get_game_build(state: State<'_, AppState>, online: bool) -> Result<Buil
             }
         }
     }
-    for item in ingame::card_items_mut(&mut card) {
-        item.icon = state.image(&lcu, &item.icon).await;
-    }
+    let icons = ingame::card_items_mut(&mut card).map(|item| &mut item.icon);
+    state.fill_images(&lcu, icons).await;
     // Keep it unless OP.GG failed, so a retry can fetch it.
     if !card.retry {
         *state.card.lock().unwrap() = Some((key, card.clone()));
@@ -472,22 +488,17 @@ async fn get_client_images(
         http: &state.lcu_http,
         creds: &creds,
     };
-    let mut out = HashMap::new();
-    for path in paths.into_iter().take(64) {
-        if let Some(url) = state.images.lock().unwrap().get(&path) {
-            out.insert(path, url.clone());
-            continue;
-        }
-        if let Ok(url) = champ::asset_data_url(&lcu, &path).await {
-            state
-                .images
-                .lock()
-                .unwrap()
-                .insert(path.clone(), url.clone());
-            out.insert(path, url);
-        }
-    }
-    Ok(out)
+    let state = &*state;
+    let lcu = &lcu;
+    Ok(stream::iter(paths.into_iter().take(64))
+        .map(|path| async move {
+            let url = state.image(lcu, &path).await;
+            (path, url)
+        })
+        .buffer_unordered(IMAGE_FETCHES)
+        .filter(|(_, url)| std::future::ready(!url.is_empty()))
+        .collect()
+        .await)
 }
 
 /// Saves a rune page in the client and makes it your current page.
