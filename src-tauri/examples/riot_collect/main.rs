@@ -494,7 +494,7 @@ fn tiers(data: &Path, game: Game, args: &Args) -> Result<(), String> {
     for t in tiers.iter().take(60) {
         println!(
             "{}  {:>6} games  avg {:.2}  win {:>5.1}%  {}",
-            t.tier.map_or('-', |c| c),
+            t.tier.unwrap_or('-'),
             t.games,
             t.avg_placement,
             t.win_rate * 100.0,
