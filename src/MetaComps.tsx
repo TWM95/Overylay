@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchMetaComps, metaCompId, metaToComp, percent, rollPlan } from "./meta";
+import { ShareButton } from "./ShareComp";
 import type { Comp, MetaComp, MetaComps as MetaData } from "./types";
 import { Glyph, Loading } from "./ui";
 
@@ -15,12 +16,14 @@ function MetaCompCard({
   meta,
   pinned,
   saved,
+  fetchedAt,
   onPin,
   onSave,
 }: {
   meta: MetaComp;
   pinned: boolean;
   saved: boolean;
+  fetchedAt: number;
   onPin: () => void;
   onSave: () => void;
 }) {
@@ -87,6 +90,7 @@ function MetaCompCard({
         <button onClick={onSave} disabled={saved}>
           {saved ? "In My comps" : "Copy to My comps"}
         </button>
+        <ShareButton comp={metaToComp(meta, fetchedAt)} />
       </div>
     </div>
   );
@@ -161,6 +165,7 @@ export default function MetaComps({
                 meta={c}
                 pinned={pinnedId === id}
                 saved={savedIds.has(id)}
+                fetchedAt={data.fetchedAt}
                 onPin={() => onPin(metaToComp(c, data.fetchedAt))}
                 onSave={() => onSave(metaToComp(c, data.fetchedAt))}
               />

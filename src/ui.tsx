@@ -51,6 +51,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m9 5 3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" />
     </>
   ),
+  paste: (
+    <>
+      <path d="M9 4h6v3H9z" />
+      <path d="M15 5h3v16H6V5h3" />
+      <path d="M9 12h6M9 16h4" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   pin: (
     <>

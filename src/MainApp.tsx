@@ -6,6 +6,7 @@ import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
 import MetaComps from "./MetaComps";
 import MatchHistory from "./MatchHistory";
+import { ImportComp, ShareButton } from "./ShareComp";
 import { loadComps, loadPinnedId, newCompId, saveComps, savePinnedId } from "./comps";
 import { describeStatus } from "./status";
 import TftItems from "./TftItems";
@@ -61,6 +62,7 @@ export default function MainApp() {
   const [selectedId, setSelectedId] = useState<string | null>(() => loadComps()[0]?.id ?? null);
   const [pinnedId, setPinnedId] = useState<string | null>(loadPinnedId);
   const [editing, setEditing] = useState<Comp | null>(null);
+  const [importing, setImporting] = useState(false);
   const [overlayVisible, setOverlayVisible] = useState(false);
   const [overlayMoving, setOverlayMoving] = useState(false);
   const [tab, setTab] = useState<Tab>("tft");
@@ -143,18 +145,8 @@ export default function MainApp() {
     setSelectedId(comp.id);
   }
 
-  function remove(id: string) {
-    updateComps(comps.filter((c) => c.id !== id));
-    if (pinnedId === id) pin(null);
-    if (selectedId === id) setSelectedId(null);
-  }
-
-  const inGame = status?.phase === "InProgress";
-  // Set by the app: comps in TFT (or with no game), your build once a League game starts.
-  const overlayAllowed = status ? status.overlay !== null : true;
-  const page = PAGES.find((p) => p.id === tab) ?? PAGES[0];
-
-  function newComp() {
+  function startNew() {
+    setImporting(false);
     setEditing({
       id: newCompId(),
       name: "",
@@ -165,6 +157,30 @@ export default function MainApp() {
       notes: "",
     });
   }
+
+  function startImport() {
+    setEditing(null);
+    setImporting(true);
+  }
+
+  /** A friend's comp from a share code. */
+  function addShared(comp: Comp, andPin: boolean) {
+    updateComps([...comps, comp]);
+    if (andPin) pin(comp.id);
+    setSelectedId(comp.id);
+    setImporting(false);
+  }
+
+  function remove(id: string) {
+    updateComps(comps.filter((c) => c.id !== id));
+    if (pinnedId === id) pin(null);
+    if (selectedId === id) setSelectedId(null);
+  }
+
+  const inGame = status?.phase === "InProgress";
+  // Set by the app: comps in TFT (or with no game), your build once a League game starts.
+  const overlayAllowed = status ? status.overlay !== null : true;
+  const page = PAGES.find((p) => p.id === tab) ?? PAGES[0];
 
   return (
     <div className="app">
@@ -249,8 +265,8 @@ export default function MainApp() {
             <h1>{page.label}</h1>
             <p>{page.blurb}</p>
           </div>
-          {tab === "tft" && !editing && (
-            <button className="primary" onClick={newComp}>
+          {tab === "tft" && !editing && !importing && (
+            <button className="primary" onClick={startNew}>
               <Glyph name="plus" size={16} /> New comp
             </button>
           )}
@@ -284,18 +300,21 @@ export default function MainApp() {
           <main className="content">
             <TftItems />
           </main>
-        ) : comps.length === 0 && !editing ? (
+        ) : comps.length === 0 && !editing && !importing ? (
           <main className="content">
             <EmptyState
               icon="comps"
               title="No comps yet"
               actions={
                 <>
-                  <button className="primary" onClick={newComp}>
+                  <button className="primary" onClick={startNew}>
                     <Glyph name="plus" size={16} /> Write a comp
                   </button>
                   <button onClick={() => setTab("meta")}>
                     <Glyph name="meta" size={16} /> Browse meta comps
+                  </button>
+                  <button onClick={startImport}>
+                    <Glyph name="paste" size={16} /> Paste a friend's comp
                   </button>
                 </>
               }
@@ -316,6 +335,7 @@ export default function MainApp() {
                       onClick={() => {
                         setSelectedId(c.id);
                         setEditing(null);
+                        setImporting(false);
                       }}
                     >
                       <span className={`diff-dot ${c.difficulty.toLowerCase()}`} title={c.difficulty} />
@@ -329,10 +349,19 @@ export default function MainApp() {
                   </li>
                 ))}
               </ul>
+              <button
+                className={`paste-btn ${importing ? "on" : ""}`}
+                onClick={startImport}
+                title="Paste a comp code from a friend"
+              >
+                <Glyph name="paste" size={16} /> Paste a friend's comp
+              </button>
             </aside>
 
             <section className="content">
-              {editing ? (
+              {importing ? (
+                <ImportComp onAdd={addShared} onCancel={() => setImporting(false)} />
+              ) : editing ? (
                 <CompEditor comp={editing} onSave={saveEdited} onCancel={() => setEditing(null)} />
               ) : selected ? (
                 <>
@@ -347,6 +376,7 @@ export default function MainApp() {
                     <button onClick={() => setEditing(selected)}>
                       <Glyph name="edit" size={16} /> Edit
                     </button>
+                    <ShareButton comp={selected} />
                     <button className="danger" onClick={() => remove(selected.id)}>
                       <Glyph name="trash" size={16} /> Delete
                     </button>
