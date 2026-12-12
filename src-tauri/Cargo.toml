@@ -39,8 +39,3 @@ strip = true
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
 
-# The augment collector (see examples/riot_collect). Not part of the app; its
-# unit tests run with `cargo test`.
-[[example]]
-name = "riot_collect"
-test = true

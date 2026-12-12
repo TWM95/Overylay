@@ -8,8 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "fetch-cert": "node scripts/fetch-riot-cert.mjs",
-    "probe-augments": "node scripts/probe-augments.mjs"
+    "fetch-cert": "node scripts/fetch-riot-cert.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",
