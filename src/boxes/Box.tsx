@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { dragWindow, resetOverlayLayout, resizeWindow, stopMoving, useAppEvent } from "../appEvents";
 
 /** Shows a hover card inside the box. */
 type ShowTip = (content: ReactNode | null, e?: MouseEvent) => void;
@@ -45,10 +44,6 @@ function Tooltip({ tip }: { tip: { content: ReactNode; x: number; y: number } | 
   );
 }
 
-function stopMoving() {
-  invoke("set_overlay_move_mode", { enabled: false }).catch(() => {});
-}
-
 /**
  * A TFT box: its own small window that you drag by the title bar, resize from
  * the corner, and minimize to a small tab. The app saves where it is.
@@ -71,15 +66,10 @@ export default function Box({
     invoke<boolean>("get_box_minimized")
       .then(setMinimized)
       .catch(() => {});
-    const unMin = listen<boolean>("box-minimized", (e) => setMinimized(e.payload));
-    const unMove = listen<boolean>("overlay-move-mode", (e) => setMoving(e.payload));
-    const unVis = listen<boolean>("overlay-visibility", () => setTip(null));
-    return () => {
-      unMin.then((f) => f());
-      unMove.then((f) => f());
-      unVis.then((f) => f());
-    };
   }, []);
+  useAppEvent<boolean>("box-minimized", setMinimized);
+  useAppEvent<boolean>("overlay-move-mode", setMoving);
+  useAppEvent<boolean>("overlay-visibility", () => setTip(null));
 
   function minimize(on: boolean) {
     setTip(null);
@@ -88,19 +78,7 @@ export default function Box({
   }
 
   function drag(e: MouseEvent) {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-    setTip(null);
-    getCurrentWindow()
-      .startDragging()
-      .catch(() => {});
-  }
-
-  function resize(e: MouseEvent) {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    getCurrentWindow()
-      .startResizeDragging("SouthEast")
-      .catch(() => {});
+    if (dragWindow(e)) setTip(null);
   }
 
   const showTip: ShowTip = (content, e) => setTip(content && e ? { content, x: e.clientX, y: e.clientY } : null);
@@ -132,7 +110,7 @@ export default function Box({
           <div className="move-bar">
             <span>Drag the title bar to move.</span>
             <span className="move-actions">
-              <button onClick={() => invoke("reset_overlay_layout").catch(() => {})}>Reset</button>
+              <button onClick={resetOverlayLayout}>Reset</button>
               <button className="primary" onClick={stopMoving}>
                 Done
               </button>
@@ -142,7 +120,7 @@ export default function Box({
         <div className="box-body" onScroll={() => setTip(null)}>
           {children}
         </div>
-        <div className="resize-grip" onMouseDown={resize} title="Drag to resize" />
+        <div className="resize-grip" onMouseDown={resizeWindow} title="Drag to resize" />
         <Tooltip tip={tip} />
       </div>
     </TipContext.Provider>

@@ -10,6 +10,7 @@
 //! estimate of any kind.
 
 use crate::league::Lcu;
+use futures_util::future::{join, join3};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -506,17 +507,32 @@ impl GameData {
                 .await
                 .unwrap_or(Value::Null)
         };
-        let mut data = GameData::default();
-        if league {
-            data.champions = parse_by_id(&get("champion-summary.json").await, "squarePortraitPath");
-            data.items = parse_by_id(&get("items.json").await, "iconPath");
+        // Ask for every file at once rather than one after another.
+        let league_files = async {
+            if !league {
+                return (Value::Null, Value::Null);
+            }
+            join(get("champion-summary.json"), get("items.json")).await
+        };
+        let tft_files = async {
+            if !tft {
+                return (Value::Null, Value::Null, Value::Null);
+            }
+            join3(
+                get("tftchampions.json"),
+                get("tfttraits.json"),
+                get("tftitems.json"),
+            )
+            .await
+        };
+        let ((champions, items), (units, traits, tft_items)) = join(league_files, tft_files).await;
+        GameData {
+            champions: parse_by_id(&champions, "squarePortraitPath"),
+            items: parse_by_id(&items, "iconPath"),
+            tft_units: parse_tft_units(&units),
+            tft_traits: parse_tft_traits(&traits),
+            tft_items: parse_tft_items(&tft_items),
         }
-        if tft {
-            data.tft_units = parse_tft_units(&get("tftchampions.json").await);
-            data.tft_traits = parse_tft_traits(&get("tfttraits.json").await);
-            data.tft_items = parse_tft_items(&get("tftitems.json").await);
-        }
-        data
     }
 
     pub fn fill_league(&self, game: &mut LeagueGame) {

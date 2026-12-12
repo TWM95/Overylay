@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
-import { emitTo, listen } from "@tauri-apps/api/event";
+import { emitTo } from "@tauri-apps/api/event";
+import { useAppEvent } from "../appEvents";
 import Box, { useTip } from "./Box";
 import { ItemIcon, Pic, Stars } from "./Icons";
 import { loadComps, loadPinnedId, saveComps, savePinnedId } from "../comps";
@@ -191,23 +192,17 @@ export default function CompsBox() {
   const [unlocks, setUnlocks] = useState(loadUnlocks);
   const [shown, setShown] = useState(0);
 
-  useEffect(() => {
-    const unComp = listen<Comp | null>("pinned-comp", (e) => {
-      setComp(e.payload);
-      if (e.payload) setBrowsing(false);
-    });
-    // Ask again for missing pictures each time the overlay is shown.
-    const unVis = listen<boolean>("overlay-visibility", (e) => {
-      if (e.payload) {
-        setShown((n) => n + 1);
-        setUnlocks(loadUnlocks());
-      }
-    });
-    return () => {
-      unComp.then((f) => f());
-      unVis.then((f) => f());
-    };
-  }, []);
+  useAppEvent<Comp | null>("pinned-comp", (pinned) => {
+    setComp(pinned);
+    if (pinned) setBrowsing(false);
+  });
+  // Ask again for missing pictures each time the overlay is shown.
+  useAppEvent<boolean>("overlay-visibility", (shown) => {
+    if (shown) {
+      setShown((n) => n + 1);
+      setUnlocks(loadUnlocks());
+    }
+  });
 
   useEffect(() => setStage("Late"), [comp?.id]);
 

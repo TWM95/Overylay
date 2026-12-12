@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { useAppEvent } from "../appEvents";
 import Box, { useTip } from "./Box";
 import { ItemTip, Pic } from "./Icons";
 import { pairKey } from "../recipes";
@@ -34,14 +34,11 @@ export default function ItemsBox() {
 
   useEffect(() => {
     load();
-    // Try again for pictures (or the list) each time the overlay is shown.
-    const un = listen<boolean>("overlay-visibility", (e) => {
-      if (e.payload) load();
-    });
-    return () => {
-      un.then((f) => f());
-    };
   }, []);
+  // Try again for pictures (or the list) each time the overlay is shown.
+  useAppEvent<boolean>("overlay-visibility", (shown) => {
+    if (shown) load();
+  });
 
   const byId = useMemo(() => {
     const m = new Map<string, TftItemInfo>();

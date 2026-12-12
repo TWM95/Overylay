@@ -21,16 +21,15 @@
 //! be reached.
 
 use crate::opgg::OpggClient;
+use crate::saved;
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
-    fs,
-    path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tokio::sync::Mutex;
 
 const FILE_NAME: &str = "tft-tiers.json";
@@ -460,29 +459,13 @@ async fn download(opgg: &OpggClient) -> Result<TftTiers, String> {
     })
 }
 
-fn cache_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join(FILE_NAME))
-}
-
 fn load(app: &AppHandle) -> Option<TftTiers> {
-    let text = fs::read_to_string(cache_path(app)?).ok()?;
-    let saved: TftTiers = serde_json::from_str(&text).ok()?;
+    let saved: TftTiers = saved::read(app, FILE_NAME)?;
     (saved.version == CACHE_VERSION && !saved.items.is_empty()).then_some(saved)
 }
 
 fn save(app: &AppHandle, tiers: &TftTiers) {
-    let Some(path) = cache_path(app) else { return };
-    let result = (|| -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec(tiers)?)?;
-        fs::rename(&tmp, &path)
-    })();
-    if let Err(e) = result {
-        eprintln!("Couldn't save the TFT tier list: {e}");
-    }
+    saved::write(app, FILE_NAME, tiers, false, "the TFT tier list");
 }
 
 #[cfg(test)]

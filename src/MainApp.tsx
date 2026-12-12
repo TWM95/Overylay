@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { emitTo, listen } from "@tauri-apps/api/event";
+import { emitTo } from "@tauri-apps/api/event";
+import { resetOverlayLayout, useAppEvent } from "./appEvents";
 import ChampSelect from "./ChampSelect";
 import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
@@ -78,24 +79,18 @@ export default function MainApp() {
     invoke<LeagueStatus>("get_league_status")
       .then(setStatus)
       .catch(() => {});
-    const unStatus = listen<LeagueStatus>("league-status", (e) => setStatus(e.payload));
-    const unVis = listen<boolean>("overlay-visibility", (e) => setOverlayVisible(e.payload));
-    const unMove = listen<boolean>("overlay-move-mode", (e) => setOverlayMoving(e.payload));
     invoke<PostGame | null>("get_post_game")
       .then((g) => g && setPostGame(g))
       .catch(() => {});
-    // A game just ended: show its summary.
-    const unPost = listen<PostGame>("post-game", (e) => {
-      setPostGame(e.payload);
-      setTab("history");
-    });
-    return () => {
-      unPost.then((f) => f());
-      unStatus.then((f) => f());
-      unVis.then((f) => f());
-      unMove.then((f) => f());
-    };
   }, []);
+  useAppEvent<LeagueStatus>("league-status", setStatus);
+  useAppEvent<boolean>("overlay-visibility", setOverlayVisible);
+  useAppEvent<boolean>("overlay-move-mode", setOverlayMoving);
+  // A game just ended: show its summary.
+  useAppEvent<PostGame>("post-game", (game) => {
+    setPostGame(game);
+    setTab("history");
+  });
 
   const selected = useMemo(() => comps.find((c) => c.id === selectedId) ?? null, [comps, selectedId]);
   const pinned = useMemo(() => comps.find((c) => c.id === pinnedId) ?? null, [comps, pinnedId]);
@@ -106,15 +101,10 @@ export default function MainApp() {
   }, [pinned]);
 
   // A comp was pinned from the comps box in game: pick up the saved copy.
-  useEffect(() => {
-    const un = listen("comps-changed", () => {
-      setComps(loadComps());
-      setPinnedId(loadPinnedId());
-    });
-    return () => {
-      un.then((f) => f());
-    };
-  }, []);
+  useAppEvent("comps-changed", () => {
+    setComps(loadComps());
+    setPinnedId(loadPinnedId());
+  });
 
   function updateComps(next: Comp[]) {
     setComps(next);
@@ -248,7 +238,7 @@ export default function MainApp() {
               <button
                 className="link-btn"
                 title="Put the overlay back at its default spot and size"
-                onClick={() => invoke("reset_overlay_layout").catch(() => {})}
+                onClick={resetOverlayLayout}
               >
                 Reset position
               </button>

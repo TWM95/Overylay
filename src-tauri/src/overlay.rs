@@ -14,11 +14,10 @@
 //! the app's config folder: `overlay-layout.json` for the build card, and
 //! `overlay-<label>.json` for each box.
 
+use crate::saved;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    fs,
-    path::PathBuf,
     sync::{
         LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -248,34 +247,12 @@ fn file_name(label: &str) -> String {
     }
 }
 
-fn layout_path(app: &AppHandle, label: &str) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .map(|d| d.join(file_name(label)))
-}
-
 fn load(app: &AppHandle, label: &str) -> Option<Layout> {
-    let text = fs::read_to_string(layout_path(app, label)?).ok()?;
-    serde_json::from_str(&text).ok()
+    saved::read(app, &file_name(label))
 }
 
 fn save(app: &AppHandle, label: &str, layout: &Layout) {
-    let Some(path) = layout_path(app, label) else {
-        return;
-    };
-    let result = (|| -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        // Write a temp file, then rename, so a crash never leaves a half-written file.
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(layout)?)?;
-        fs::rename(&tmp, &path)
-    })();
-    if let Err(e) = result {
-        eprintln!("Couldn't save the overlay position: {e}");
-    }
+    saved::write(app, &file_name(label), layout, true, "the overlay position");
 }
 
 fn screens(window: &WebviewWindow) -> Vec<Screen> {
@@ -523,9 +500,7 @@ pub fn stop_moving(app: &AppHandle) -> tauri::Result<()> {
 /// Puts every overlay window back at its default spot and size, and forgets the saved ones.
 pub fn reset(app: &AppHandle) -> tauri::Result<()> {
     for label in ALL {
-        if let Some(path) = layout_path(app, label) {
-            let _ = fs::remove_file(path);
-        }
+        saved::remove(app, &file_name(label));
         if let Some(window) = app.get_webview_window(label) {
             let layout = default_layout(&window);
             place(&window, &layout)?;

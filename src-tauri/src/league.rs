@@ -102,19 +102,28 @@ pub fn parse_args<S: AsRef<str>>(args: &[S]) -> Option<Credentials> {
 }
 
 /// Finds the running client and its credentials, or `None` if it isn't running.
+///
+/// Runs every couple of seconds, so it only reads process names for the whole
+/// list (cheap), and reads the command line and path of the client alone.
 pub fn find_client(sys: &mut System) -> Option<Credentials> {
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let pid = sys
+        .processes()
+        .values()
+        .find(|p| {
+            CLIENT_PROCESS_NAMES
+                .iter()
+                .any(|name| p.name().eq_ignore_ascii_case(name))
+        })?
+        .pid();
     sys.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
+        ProcessesToUpdate::Some(&[pid]),
+        false,
         ProcessRefreshKind::nothing()
             .with_cmd(UpdateKind::Always)
             .with_exe(UpdateKind::Always),
     );
-    let process = sys.processes().values().find(|p| {
-        CLIENT_PROCESS_NAMES
-            .iter()
-            .any(|name| p.name().eq_ignore_ascii_case(name))
-    })?;
+    let process = sys.process(pid)?;
 
     let args: Vec<String> = process
         .cmd()
