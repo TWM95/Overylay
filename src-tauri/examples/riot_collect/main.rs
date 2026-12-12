@@ -262,6 +262,12 @@ async fn check(
             parts.len()
         );
         println!("  participant fields: {}", keys.join(", "));
+        let mut info_keys: Vec<&str> = info
+            .as_object()
+            .map(|o| o.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        info_keys.sort();
+        println!("  match fields: {}", info_keys.join(", "));
         if let Some(a) = parts.first().and_then(|p| p.get("augments")) {
             println!("  first player's augments: {a}");
         }
@@ -287,10 +293,44 @@ async fn check(
         }
     };
     println!("Mayhem match ids for your League account: {}", ids.len());
+    if ids.is_empty() {
+        // Is it the filter, the account, or Riot hiding Mayhem? Look at recent games of any kind.
+        let any = riot
+            .get(
+                Host::Region,
+                &format!("/lol/match/v5/matches/by-puuid/{puuid}/ids?count=20"),
+            )
+            .await
+            .map(|v| strings(&v))
+            .unwrap_or_default();
+        println!("Recent match ids of any queue: {}", any.len());
+        for id in any.iter().take(3) {
+            match riot
+                .get(Host::Region, &format!("/lol/match/v5/matches/{id}"))
+                .await
+            {
+                Ok(m) => println!(
+                    "  {id}: queue {}, mode {}, played {}",
+                    m["info"]["queueId"],
+                    m["info"]["gameMode"],
+                    m["info"]["gameCreation"]
+                        .as_i64()
+                        .map_or("?".into(), |t| format!(
+                            "{} days ago",
+                            (now_secs() as i64 - t / 1000) / 86_400
+                        ))
+                ),
+                Err(e) => println!("  {id}: {e}"),
+            }
+        }
+        if any.is_empty() {
+            println!(
+                "No games of any kind listed. Either LEAGUE_RIOT_ID isn't the account you play \
+                 Mayhem on, or Riot leaves Mayhem games out of the list entirely."
+            );
+        }
+    }
     let Some(id) = ids.first() else {
-        println!(
-            "None listed. Either this player has no recent Mayhem games, or Riot doesn't list them."
-        );
         return Ok(());
     };
     match riot
