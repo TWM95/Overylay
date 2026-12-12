@@ -21,7 +21,7 @@ const REMAKE_SECS: i64 = 300;
 pub const HISTORY_COUNT: usize = 20;
 
 /// An item, champion, unit or trait with a name and an icon.
-/// `icon` is a client image path here, and a `data:` URL once it reaches the UI.
+/// `icon` is a client image path here, and a picture link once it reaches the UI.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Named {
@@ -586,7 +586,7 @@ impl GameData {
     }
 }
 
-/// Every icon path in a League game, so the caller can swap them for `data:` URLs.
+/// Every icon path in a League game, so the caller can swap them for picture links.
 pub fn league_icons_mut(game: &mut LeagueGame) -> impl Iterator<Item = &mut String> {
     std::iter::once(&mut game.champion.icon).chain(game.items.iter_mut().map(|i| &mut i.icon))
 }

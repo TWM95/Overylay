@@ -72,7 +72,7 @@ export interface ItemBuild {
   games: number | null;
 }
 
-/** Mirrors `BuildCard` in src-tauri/src/ingame.rs. Icons are data: URLs. */
+/** Mirrors `BuildCard` in src-tauri/src/ingame.rs. Icons are picture links from the app. */
 export interface CardItem {
   id: number;
   name: string;
@@ -261,7 +261,7 @@ export interface MetaStage {
   unitIds: string[];
 }
 
-/** Mirrors src-tauri/src/tft_assets.rs. Icons are data: URLs, or "" when there's no picture. */
+/** Mirrors src-tauri/src/tft_assets.rs. Icons are picture links from the app, or "" when there's no picture. */
 export interface TftUnitInfo {
   apiName: string;
   name: string;
@@ -291,7 +291,7 @@ export interface TftItemReference {
   recipes: { from: [string, string]; item: TftItemInfo }[];
 }
 
-/** Mirrors src-tauri/src/history.rs. Icons are data: URLs, or "" if missing. */
+/** Mirrors src-tauri/src/history.rs. Icons are picture links from the app, or "" if missing. */
 export interface Named {
   name: string;
   icon: string;

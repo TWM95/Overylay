@@ -38,7 +38,7 @@ pub fn keeps_pick(phase: Option<&str>) -> bool {
         )
 }
 
-/// One item on the card, with its icon as a `data:` URL (or empty if missing).
+/// One item on the card, with its icon as a picture link (or empty if missing).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardItem {
@@ -47,8 +47,8 @@ pub struct CardItem {
     pub icon: String,
 }
 
-/// Everything the overlay needs to draw the build. Images are inlined, so the
-/// overlay window never has to talk to the client or the internet itself.
+/// Everything the overlay needs to draw the build. Pictures are app-only links
+/// (images.rs), so the overlay window never talks to the client or the internet itself.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildCard {

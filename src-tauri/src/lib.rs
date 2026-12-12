@@ -1,5 +1,6 @@
 mod champ;
 mod history;
+mod images;
 mod ingame;
 mod item_sets;
 mod league;
@@ -63,8 +64,8 @@ mod tests {
 }
 
 use champ::{ChampRunes, ImportResult, RunePageInput};
-use futures_util::{StreamExt, stream};
 use history::{MatchHistory, PostGame};
+use images::ImageStore;
 use ingame::{BuildCard, RememberedPick};
 use item_sets::{ItemSetInput, ItemSetResult};
 use league::{Credentials, Lcu, LeagueStatus, OverlayContent};
@@ -85,7 +86,7 @@ struct AppState {
     /// Pinned to Riot's local certificate, for 127.0.0.1 only.
     lcu_http: reqwest::Client,
     opgg: OpggClient,
-    images: Mutex<HashMap<String, String>>,
+    images: ImageStore,
     tft_items: TftItemsClient,
     tft_tiers: TftTiersClient,
     tft_meta: TftMetaClient,
@@ -111,16 +112,17 @@ type CardKey = (i64, String, String, bool);
 
 impl AppState {
     fn new() -> Self {
+        let cdragon = tft_assets::cdragon_client().expect("TLS setup for Community Dragon");
         Self {
             status: Mutex::default(),
             creds: Mutex::default(),
             lcu_http: league::http_client().expect("riotgames.pem should parse"),
             opgg: OpggClient::new().expect("TLS setup for OP.GG"),
-            images: Mutex::default(),
+            images: ImageStore::new(cdragon.clone()),
             tft_items: TftItemsClient::new().expect("TLS setup for Community Dragon"),
             tft_tiers: TftTiersClient::new(),
             tft_meta: TftMetaClient::new(),
-            tft_assets: TftAssetsClient::new().expect("TLS setup for Community Dragon"),
+            tft_assets: TftAssetsClient::new(cdragon),
             last_pick: Mutex::default(),
             card: Mutex::default(),
             post_game: Mutex::default(),
@@ -134,53 +136,7 @@ impl AppState {
             .clone()
             .ok_or_else(|| "The League client isn't running.".into())
     }
-
-    /// A client image as a `data:` URL, cached for the session. Empty if it can't be loaded.
-    async fn image(&self, lcu: &Lcu<'_>, path: &str) -> String {
-        if path.is_empty() {
-            return String::new();
-        }
-        if let Some(url) = self.images.lock().unwrap().get(path) {
-            return url.clone();
-        }
-        match champ::asset_data_url(lcu, path).await {
-            Ok(url) => {
-                self.images
-                    .lock()
-                    .unwrap()
-                    .insert(path.to_string(), url.clone());
-                url
-            }
-            Err(_) => String::new(),
-        }
-    }
-
-    /// Swaps client image paths for `data:` URLs, fetching a few at a time.
-    async fn fill_images<'s>(
-        &self,
-        lcu: &Lcu<'_>,
-        icons: impl IntoIterator<Item = &'s mut String>,
-    ) {
-        let icons: Vec<&mut String> = icons.into_iter().collect();
-        let mut paths: Vec<String> = icons.iter().map(|s| s.to_string()).collect();
-        paths.sort();
-        paths.dedup();
-        let urls: HashMap<String, String> = stream::iter(paths)
-            .map(|path| async move {
-                let url = self.image(lcu, &path).await;
-                (path, url)
-            })
-            .buffer_unordered(IMAGE_FETCHES)
-            .collect()
-            .await;
-        for icon in icons {
-            *icon = urls.get(icon.as_str()).cloned().unwrap_or_default();
-        }
-    }
 }
-
-/// How many client images to fetch at once.
-const IMAGE_FETCHES: usize = 8;
 
 #[tauri::command]
 fn get_league_status(state: State<'_, AppState>) -> LeagueStatus {
@@ -226,7 +182,7 @@ async fn get_match_history(state: State<'_, AppState>) -> Result<MatchHistory, S
     out.tft.iter_mut().for_each(|g| data.fill_tft(g));
     let icons = (out.league.iter_mut().flat_map(history::league_icons_mut))
         .chain(out.tft.iter_mut().flat_map(history::tft_icons_mut));
-    state.fill_images(&lcu, icons).await;
+    state.images.fill(&lcu, icons).await;
     Ok(out)
 }
 
@@ -327,11 +283,11 @@ fn on_game_end(app: &AppHandle) {
             match &mut game {
                 PostGame::League(g) => {
                     data.fill_league(g);
-                    state.fill_images(&lcu, history::league_icons_mut(g)).await;
+                    state.images.fill(&lcu, history::league_icons_mut(g)).await;
                 }
                 PostGame::Tft(g) => {
                     data.fill_tft(g);
-                    state.fill_images(&lcu, history::tft_icons_mut(g)).await;
+                    state.images.fill(&lcu, history::tft_icons_mut(g)).await;
                 }
             }
             state.post_game.lock().unwrap().last = Some(game.clone());
@@ -439,7 +395,10 @@ async fn get_game_build(state: State<'_, AppState>, online: bool) -> Result<Buil
     let champion = champ::champion(&lcu, champion_id).await?;
     let mut card = BuildCard {
         champion: champion.name.clone(),
-        portrait: state.image(&lcu, &champion.square_portrait_path).await,
+        portrait: state
+            .images
+            .link(&lcu, &champion.square_portrait_path)
+            .await,
         position: position.clone(),
         game_mode: game_mode.clone(),
         ..Default::default()
@@ -459,7 +418,7 @@ async fn get_game_build(state: State<'_, AppState>, online: bool) -> Result<Buil
         }
     }
     let icons = ingame::card_items_mut(&mut card).map(|item| &mut item.icon);
-    state.fill_images(&lcu, icons).await;
+    state.images.fill(&lcu, icons).await;
     // Keep it unless OP.GG failed, so a retry can fetch it.
     if !card.retry {
         *state.card.lock().unwrap() = Some((key, card.clone()));
@@ -477,7 +436,7 @@ async fn get_owned_items(state: State<'_, AppState>) -> Result<Vec<i64>, String>
     ingame::owned_items(&state.lcu_http).await
 }
 
-/// Client images (champion, rune, item, spell icons) as `data:` URLs.
+/// Links to client images (champion, rune, item, spell icons).
 #[tauri::command]
 async fn get_client_images(
     state: State<'_, AppState>,
@@ -488,17 +447,12 @@ async fn get_client_images(
         http: &state.lcu_http,
         creds: &creds,
     };
-    let state = &*state;
-    let lcu = &lcu;
-    Ok(stream::iter(paths.into_iter().take(64))
-        .map(|path| async move {
-            let url = state.image(lcu, &path).await;
-            (path, url)
-        })
-        .buffer_unordered(IMAGE_FETCHES)
-        .filter(|(_, url)| std::future::ready(!url.is_empty()))
-        .collect()
-        .await)
+    let mut links = state
+        .images
+        .links(Some(&lcu), paths.into_iter().take(64), false)
+        .await;
+    links.retain(|_, link| !link.is_empty());
+    Ok(links)
 }
 
 /// Saves a rune page in the client and makes it your current page.
@@ -571,7 +525,14 @@ async fn get_tft_assets(
     let creds = state.creds.lock().unwrap().clone();
     Ok(state
         .tft_assets
-        .assets(&state.opgg, &state.lcu_http, creds, units, items)
+        .assets(
+            &state.opgg,
+            &state.images,
+            &state.lcu_http,
+            creds,
+            units,
+            items,
+        )
         .await)
 }
 
@@ -581,7 +542,7 @@ async fn get_tft_item_reference(state: State<'_, AppState>) -> Result<ItemRefere
     let creds = state.creds.lock().unwrap().clone();
     state
         .tft_assets
-        .item_reference(&state.opgg, &state.lcu_http, creds)
+        .item_reference(&state.opgg, &state.images, &state.lcu_http, creds)
         .await
 }
 
@@ -784,6 +745,15 @@ pub fn run() {
                 .build(),
         )
         .plugin(updater::plugin())
+        .register_asynchronous_uri_scheme_protocol(images::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = app.state::<AppState>();
+                let creds = state.creds.lock().unwrap().clone();
+                let response = state.images.serve(&state.lcu_http, creds, &request).await;
+                responder.respond(response);
+            });
+        })
         .invoke_handler(tauri::generate_handler![
             get_league_status,
             toggle_overlay,

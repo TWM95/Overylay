@@ -18,11 +18,10 @@
 //! units and items, the same for everyone.
 
 use crate::{
-    champ,
+    images::ImageStore,
     league::{Credentials, Lcu},
     opgg::OpggClient,
 };
-use futures_util::{StreamExt, stream};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -34,10 +33,8 @@ use tokio::sync::Mutex;
 const CDRAGON_HOST: &str = "raw.communitydragon.org";
 const CDRAGON_DATA: &str =
     "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/";
-const CDRAGON_GAME: &str = "https://raw.communitydragon.org/latest/game/";
 const KEEP_ITEMS_FOR: Duration = Duration::from_secs(6 * 60 * 60);
 const KEEP_GAME_DATA_FOR: Duration = Duration::from_secs(6 * 60 * 60);
-const MAX_ICON_BYTES: usize = 512 * 1024;
 const MAX_DATA_BYTES: usize = 16 * 1024 * 1024;
 /// At most this many names in one request, so a broken page can't ask for thousands.
 const MAX_LOOKUPS: usize = 160;
@@ -62,7 +59,7 @@ pub struct UnitInfo {
     pub api_name: String,
     pub name: String,
     pub traits: Vec<String>,
-    /// `data:` URL, or empty when there's no picture.
+    /// Picture link (see images.rs), or empty when there's no picture.
     pub icon: String,
 }
 
@@ -147,7 +144,6 @@ pub struct TftAssetsClient {
     opgg_items: Mutex<Option<(Instant, OpggItems)>>,
     /// `true` when it came from the client (better than the mirror).
     game: Mutex<Option<(Instant, bool, GameData)>>,
-    icons: Mutex<HashMap<String, String>>,
 }
 
 /// `<br>` becomes a line break, other tags are dropped.
@@ -274,39 +270,6 @@ fn parse_game_items(raw: &Value) -> HashMap<String, GameItem> {
         .collect()
 }
 
-/// `/lol-game-data/assets/ASSETS/Maps/TFT/Icons/X.png` →
-/// `https://raw.communitydragon.org/latest/game/assets/maps/tft/icons/x.png`
-fn mirror_icon_url(client_path: &str) -> Option<String> {
-    let rest = client_path.strip_prefix("/lol-game-data/assets/")?;
-    let rest = rest.to_lowercase();
-    if rest.is_empty()
-        || rest.contains("..")
-        || !rest
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
-    {
-        return None;
-    }
-    Some(format!("{CDRAGON_GAME}{rest}"))
-}
-
-fn image_data_url(bytes: &[u8]) -> Option<String> {
-    use base64::Engine;
-    let mime = if bytes.starts_with(b"\x89PNG") {
-        "image/png"
-    } else if bytes.starts_with(&[0xFF, 0xD8]) {
-        "image/jpeg"
-    } else if bytes.starts_with(b"RIFF") {
-        "image/webp"
-    } else {
-        return None;
-    };
-    Some(format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
-}
-
 /// Picks the unit a name (or id) means. Ids win. For names, a unit from the
 /// current set wins (its id has the set number in it, e.g. `DA_Jhin19`).
 fn find_unit<'a>(
@@ -428,28 +391,31 @@ fn item_info(opgg: &OpggItems, item: &OpggItem) -> ItemInfo {
     }
 }
 
+/// A connection to Community Dragon only.
+pub fn cdragon_client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .https_only(true)
+        // Only follow redirects that stay on Community Dragon.
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() < 3 && attempt.url().host_str() == Some(CDRAGON_HOST) {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(30))
+        .user_agent(concat!("Overylay/", env!("CARGO_PKG_VERSION")))
+        .build()
+}
+
 impl TftAssetsClient {
-    pub fn new() -> reqwest::Result<Self> {
-        let http = reqwest::Client::builder()
-            .https_only(true)
-            // Only follow redirects that stay on Community Dragon.
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                if attempt.previous().len() < 3 && attempt.url().host_str() == Some(CDRAGON_HOST) {
-                    attempt.follow()
-                } else {
-                    attempt.stop()
-                }
-            }))
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(30))
-            .user_agent(concat!("Overylay/", env!("CARGO_PKG_VERSION")))
-            .build()?;
-        Ok(Self {
+    pub fn new(http: reqwest::Client) -> Self {
+        Self {
             http,
             opgg_items: Mutex::new(None),
             game: Mutex::new(None),
-            icons: Mutex::new(HashMap::new()),
-        })
+        }
     }
 
     async fn opgg_items(&self, opgg: &OpggClient) -> OpggItems {
@@ -544,57 +510,11 @@ impl TftAssetsClient {
         data
     }
 
-    async fn icon(&self, lcu: Option<&Lcu<'_>>, path: &str) -> String {
-        if path.is_empty() {
-            return String::new();
-        }
-        if let Some(url) = self.icons.lock().await.get(path) {
-            return url.clone();
-        }
-        let mut url = String::new();
-        if let Some(lcu) = lcu {
-            url = champ::asset_data_url(lcu, path).await.unwrap_or_default();
-        }
-        if url.is_empty()
-            && let Some(mirror) = mirror_icon_url(path)
-            && let Ok(resp) = self.http.get(mirror).send().await
-            && resp.status().is_success()
-            && resp
-                .content_length()
-                .is_none_or(|n| n as usize <= MAX_ICON_BYTES)
-            && let Ok(bytes) = resp.bytes().await
-            && bytes.len() <= MAX_ICON_BYTES
-        {
-            url = image_data_url(&bytes).unwrap_or_default();
-        }
-        if !url.is_empty() {
-            self.icons
-                .lock()
-                .await
-                .insert(path.to_string(), url.clone());
-        }
-        url
-    }
-
-    /// Fills in icons for many paths at once, a few at a time.
-    async fn icons(&self, lcu: Option<&Lcu<'_>>, paths: Vec<String>) -> HashMap<String, String> {
-        let mut unique = paths;
-        unique.sort();
-        unique.dedup();
-        stream::iter(unique)
-            .map(|p| async move {
-                let url = self.icon(lcu, &p).await;
-                (p, url)
-            })
-            .buffer_unordered(8)
-            .collect()
-            .await
-    }
-
     /// Details and pictures for the units and items the UI names.
     pub async fn assets(
         &self,
         opgg: &OpggClient,
+        images: &ImageStore,
         lcu_http: &reqwest::Client,
         creds: Option<Credentials>,
         units: Vec<String>,
@@ -677,7 +597,7 @@ impl TftAssetsClient {
         };
         let mut paths: Vec<String> = unit_paths.values().cloned().collect();
         paths.extend(out.items.values().map(|i| item_path(&i.api_name)));
-        let icons = self.icons(lcu.as_ref(), paths).await;
+        let icons = images.links(lcu.as_ref(), paths, true).await;
         for (key, unit) in out.units.iter_mut() {
             if let Some(p) = unit_paths.get(key) {
                 unit.icon = icons.get(p).cloned().unwrap_or_default();
@@ -696,6 +616,7 @@ impl TftAssetsClient {
     pub async fn item_reference(
         &self,
         opgg: &OpggClient,
+        images: &ImageStore,
         lcu_http: &reqwest::Client,
         creds: Option<Credentials>,
     ) -> Result<ItemReference, String> {
@@ -715,13 +636,13 @@ impl TftAssetsClient {
                 .map(|g| g.icon_path.clone())
                 .unwrap_or_default()
         };
-        let paths = reference
+        let paths: Vec<String> = reference
             .components
             .iter()
             .map(|c| path(&c.api_name))
             .chain(reference.recipes.iter().map(|r| path(&r.item.api_name)))
             .collect();
-        let icons = self.icons(lcu.as_ref(), paths).await;
+        let icons = images.links(lcu.as_ref(), paths, true).await;
         let fill = |i: &mut ItemInfo| {
             i.icon = icons.get(&path(&i.api_name)).cloned().unwrap_or_default();
         };
@@ -808,21 +729,6 @@ mod tests {
         assert_eq!(id, "DA_Jhin19");
         assert_eq!(u.traits, ["Classical"]);
         assert!(find_unit(&game, "", Some(19)).is_none());
-    }
-
-    #[test]
-    fn mirror_urls() {
-        assert_eq!(
-            mirror_icon_url(
-                "/lol-game-data/assets/ASSETS/Maps/TFT/Icons/Items/Hexcore/TFT_Item_BFSword.png"
-            )
-            .as_deref(),
-            Some(
-                "https://raw.communitydragon.org/latest/game/assets/maps/tft/icons/items/hexcore/tft_item_bfsword.png"
-            )
-        );
-        assert_eq!(mirror_icon_url("/lol-game-data/assets/../x.png"), None);
-        assert_eq!(mirror_icon_url("https://evil.example/x.png"), None);
     }
 
     #[test]
