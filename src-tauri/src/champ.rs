@@ -144,29 +144,47 @@ pub fn riot_position(position: &str) -> &'static str {
     }
 }
 
-/// OP.GG's position names.
-pub fn opgg_position(position: &str, game_mode: &str) -> &'static str {
+/// OP.GG's position name, or `None` when OP.GG should pick the champion's main role.
+///
+/// OP.GG wants a lane even for ARAM, where it ignores it, so ARAM asks for `mid`.
+pub fn opgg_position(position: &str, game_mode: &str) -> Option<&'static str> {
     if game_mode != "ranked" {
-        return "none";
+        return Some("mid");
     }
     match position {
-        "top" => "top",
-        "jungle" => "jungle",
-        "middle" => "mid",
-        "bottom" => "adc",
-        "utility" => "support",
-        _ => "all",
+        "top" => Some("top"),
+        "jungle" => Some("jungle"),
+        "middle" => Some("mid"),
+        "bottom" => Some("adc"),
+        "utility" => Some("support"),
+        _ => None,
     }
 }
 
 /// OP.GG's game mode for Riot's `gameMode`, or `None` when it has no builds for it.
+///
+/// ARAM: Mayhem (`KIWI`) is played on the ARAM map, so it uses OP.GG's ARAM builds.
+/// URF, Arena (`CHERRY`) and the rest have none: OP.GG's server turns URF down.
 pub fn opgg_game_mode(game_mode: &str) -> Option<&'static str> {
     match game_mode {
         "CLASSIC" => Some("ranked"),
-        "ARAM" => Some("aram"),
-        "URF" | "ARURF" => Some("urf"),
+        "ARAM" | "KIWI" => Some("aram"),
         _ => None,
     }
+}
+
+/// What to show when OP.GG has no item builds for a mode.
+pub fn no_builds_note(game_mode: &str) -> String {
+    let mode = match game_mode {
+        "CHERRY" => "Arena",
+        "URF" | "ARURF" => "URF",
+        "NEXUSBLITZ" => "Nexus Blitz",
+        "ONEFORALL" => "One for All",
+        "ULTBOOK" => "Ultimate Spellbook",
+        "STRAWBERRY" => "Swarm",
+        _ => "this game mode",
+    };
+    format!("OP.GG doesn't have item builds for {mode}. Runes above still work.")
 }
 
 pub async fn champion(lcu: &Lcu<'_>, id: i64) -> Result<Champion, String> {
@@ -481,11 +499,15 @@ mod tests {
     fn maps_positions() {
         assert_eq!(riot_position("middle"), "MIDDLE");
         assert_eq!(riot_position(""), "NONE");
-        assert_eq!(opgg_position("bottom", "ranked"), "adc");
-        assert_eq!(opgg_position("", "ranked"), "all");
-        assert_eq!(opgg_position("middle", "aram"), "none");
+        assert_eq!(opgg_position("bottom", "ranked"), Some("adc"));
+        assert_eq!(opgg_position("", "ranked"), None);
+        assert_eq!(opgg_position("", "aram"), Some("mid"));
         assert_eq!(opgg_game_mode("CLASSIC"), Some("ranked"));
+        assert_eq!(opgg_game_mode("ARAM"), Some("aram"));
+        assert_eq!(opgg_game_mode("KIWI"), Some("aram"));
         assert_eq!(opgg_game_mode("CHERRY"), None);
+        assert_eq!(opgg_game_mode("URF"), None);
+        assert!(no_builds_note("CHERRY").contains("Arena"));
     }
 
     #[test]

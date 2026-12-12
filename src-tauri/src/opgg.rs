@@ -89,14 +89,15 @@ impl OpggClient {
     }
 
     /// Item build for one champion. `names` are spellings to try, best first.
+    /// With no `position` (e.g. Normal Blind), uses the champion's most played role.
     pub async fn item_build(
         &self,
         champion_id: i64,
         names: &[String],
-        position: &str,
+        position: Option<&str>,
         game_mode: &str,
     ) -> Result<ItemBuild, String> {
-        let key = format!("{champion_id}:{position}:{game_mode}");
+        let key = format!("{champion_id}:{}:{game_mode}", position.unwrap_or(""));
         if let Some((at, build)) = self.cache.lock().await.get(&key)
             && at.elapsed() < CACHE_FOR
         {
@@ -105,6 +106,17 @@ impl OpggClient {
 
         let mut last_err = "OP.GG has no build for this champion yet.".to_string();
         for name in names {
+            let position = match position {
+                Some(p) => p.to_string(),
+                None => match self.main_position(name, game_mode).await {
+                    Ok(Some(p)) => p,
+                    Ok(None) => continue,
+                    Err(e) => {
+                        last_err = e;
+                        continue;
+                    }
+                },
+            };
             let args = json!({
                 "game_mode": game_mode,
                 "champion": name,
@@ -138,6 +150,23 @@ impl OpggClient {
             }
         }
         Err(last_err)
+    }
+
+    /// The champion's most played role on OP.GG, as OP.GG spells it (`adc`, `mid`…).
+    async fn main_position(&self, name: &str, game_mode: &str) -> Result<Option<String>, String> {
+        let args = json!({
+            "game_mode": game_mode,
+            "champion": name,
+            // Required, but the role list covers every role whatever we send.
+            "position": "mid",
+            "lang": "en_US",
+            "desired_output_fields": [
+                "data.summary.positions[].name",
+                "data.summary.positions[].stats.{play,role_rate}"
+            ]
+        });
+        let value = self.call_tool("lol_get_champion_analysis", args).await?;
+        Ok(main_position_from(&value))
     }
 
     /// Calls one OP.GG tool and returns its answer as JSON. Shared by the
@@ -284,6 +313,36 @@ fn tool_arg_enum(envelope: &Value, tool: &str, arg: &str) -> Option<Vec<String>>
     (!values.is_empty()).then_some(values)
 }
 
+/// Picks the role with the highest role rate from a `data.summary.positions[]` answer.
+fn main_position_from(value: &Value) -> Option<String> {
+    value
+        .pointer("/data/summary/positions")?
+        .as_array()?
+        .iter()
+        .filter_map(|p| {
+            let name = p.get("name")?.as_str()?.to_ascii_lowercase();
+            let rate = p
+                .pointer("/stats/role_rate")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            Some((name, rate))
+        })
+        .filter(|(name, _)| ["top", "jungle", "mid", "adc", "support"].contains(&name.as_str()))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(name, _)| name)
+}
+
+/// OP.GG's error text, or a plain sentence when it's a raw validation dump like
+/// `{"position":["The selected position is invalid."]}`.
+fn friendly_error(msg: &str) -> String {
+    let first = msg.lines().next().unwrap_or(msg).trim();
+    if first.starts_with('{') || first.starts_with('[') {
+        "OP.GG couldn't give a build for this champion and mode right now.".into()
+    } else {
+        format!("OP.GG: {first}")
+    }
+}
+
 /// Pulls the tool's text out of a JSON-RPC reply (plain JSON or server-sent events).
 fn tool_result(body: &str) -> Result<Value, String> {
     let envelope = rpc_envelope(body).ok_or("OP.GG sent a reply we couldn't read.")?;
@@ -293,7 +352,7 @@ fn tool_result(body: &str) -> Result<Value, String> {
             .get("message")
             .and_then(Value::as_str)
             .unwrap_or("unknown error");
-        return Err(format!("OP.GG: {}", msg.lines().next().unwrap_or(msg)));
+        return Err(friendly_error(msg));
     }
     let result = envelope.get("result").ok_or("OP.GG sent an empty reply.")?;
     let text = result
@@ -302,7 +361,7 @@ fn tool_result(body: &str) -> Result<Value, String> {
         .and_then(|c| c.iter().find_map(|p| p.get("text").and_then(Value::as_str)))
         .ok_or("OP.GG sent an empty reply.")?;
     if result.get("isError").and_then(Value::as_bool) == Some(true) {
-        return Err(format!("OP.GG: {}", text.lines().next().unwrap_or(text)));
+        return Err(friendly_error(text));
     }
     serde_json::from_str(text)
         .ok()
@@ -635,6 +694,24 @@ LolGetChampionAnalysis("AHRI","MID",Data(Summary(103,AverageStats(5492859,0.52))
         assert_eq!(tool_result(&sse).unwrap()["champion"], "AHRI");
         let err = r#"{"jsonrpc":"2.0","id":2,"error":{"code":-1,"message":"bad champion"}}"#;
         assert!(tool_result(err).unwrap_err().contains("bad champion"));
+    }
+
+    #[test]
+    fn hides_raw_validation_errors() {
+        let err = r#"{"jsonrpc":"2.0","id":2,"error":{"code":-32600,"message":"{\"position\":[\"The selected position is invalid.\"]}"}}"#;
+        let msg = tool_result(err).unwrap_err();
+        assert!(!msg.contains('{'), "{msg}");
+        assert!(msg.contains("OP.GG"));
+    }
+
+    #[test]
+    fn picks_main_role() {
+        let v = json!({"data": {"summary": {"positions": [
+            {"name": "SUPPORT", "stats": {"play": 100, "role_rate": 0.1}},
+            {"name": "ADC", "stats": {"play": 7126, "role_rate": 0.88}}
+        ]}}});
+        assert_eq!(main_position_from(&v), Some("adc".into()));
+        assert_eq!(main_position_from(&json!({})), None);
     }
 
     #[test]

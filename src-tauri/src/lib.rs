@@ -342,8 +342,7 @@ async fn item_build(
     position: &str,
     game_mode: &str,
 ) -> Result<ItemBuild, String> {
-    let mode =
-        champ::opgg_game_mode(game_mode).ok_or("OP.GG has no item builds for this game mode.")?;
+    let mode = champ::opgg_game_mode(game_mode).ok_or_else(|| champ::no_builds_note(game_mode))?;
     let champion_id = champion.id;
     let names = opgg::champion_tokens(&champion.name, &champion.alias);
     let mut build = state
@@ -427,7 +426,7 @@ async fn get_game_build(state: State<'_, AppState>, online: bool) -> Result<Buil
         card.note =
             Some("Online item builds are off. Turn them on in the League champ select tab.".into());
     } else if champ::opgg_game_mode(&game_mode).is_none() {
-        card.note = Some("OP.GG has no item builds for this game mode.".into());
+        card.note = Some(champ::no_builds_note(&game_mode));
     } else {
         match item_build(&state, &lcu, &champion, &position, &game_mode).await {
             Ok(build) => ingame::card_rows(&mut card, &build),
