@@ -6,6 +6,7 @@ import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
 import MetaComps from "./MetaComps";
 import MatchHistory from "./MatchHistory";
+import { ImportComp, ShareButton } from "./ShareComp";
 import { loadComps, loadPinnedId, newCompId, saveComps, savePinnedId } from "./comps";
 import { describeStatus } from "./status";
 import TftItems from "./TftItems";
@@ -18,6 +19,7 @@ export default function MainApp() {
   const [selectedId, setSelectedId] = useState<string | null>(() => loadComps()[0]?.id ?? null);
   const [pinnedId, setPinnedId] = useState<string | null>(loadPinnedId);
   const [editing, setEditing] = useState<Comp | null>(null);
+  const [importing, setImporting] = useState(false);
   const [overlayVisible, setOverlayVisible] = useState(false);
   const [overlayMoving, setOverlayMoving] = useState(false);
   const [tab, setTab] = useState<"tft" | "meta" | "items" | "league" | "history">("tft");
@@ -98,6 +100,32 @@ export default function MainApp() {
     saveMeta(comp);
     pin(comp.id);
     setSelectedId(comp.id);
+  }
+
+  function startNew() {
+    setImporting(false);
+    setEditing({
+      id: newCompId(),
+      name: "",
+      difficulty: "Medium",
+      plan: "",
+      traits: [],
+      units: [],
+      notes: "",
+    });
+  }
+
+  function startImport() {
+    setEditing(null);
+    setImporting(true);
+  }
+
+  /** A friend's comp from a share code. */
+  function addShared(comp: Comp, andPin: boolean) {
+    updateComps([...comps, comp]);
+    if (andPin) pin(comp.id);
+    setSelectedId(comp.id);
+    setImporting(false);
   }
 
   function remove(id: string) {
@@ -200,21 +228,7 @@ export default function MainApp() {
           <aside className="sidebar">
             <div className="sidebar-head">
               <h2>TFT comps</h2>
-              <button
-                onClick={() =>
-                  setEditing({
-                    id: newCompId(),
-                    name: "",
-                    difficulty: "Medium",
-                    plan: "",
-                    traits: [],
-                    units: [],
-                    notes: "",
-                  })
-                }
-              >
-                + New
-              </button>
+              <button onClick={startNew}>+ New</button>
             </div>
             <ul className="comp-list">
               {comps.map((c) => (
@@ -224,6 +238,7 @@ export default function MainApp() {
                     onClick={() => {
                       setSelectedId(c.id);
                       setEditing(null);
+                      setImporting(false);
                     }}
                   >
                     {c.id === pinnedId && <span title="Pinned">📌 </span>}
@@ -232,10 +247,20 @@ export default function MainApp() {
                 </li>
               ))}
             </ul>
+            <button
+              className={importing ? "active-filter" : ""}
+              onClick={startImport}
+              title="Paste a comp code from a friend"
+              style={{ width: "100%", marginTop: 8 }}
+            >
+              Paste a friend's comp
+            </button>
           </aside>
 
           <section className="content">
-            {editing ? (
+            {importing ? (
+              <ImportComp onAdd={addShared} onCancel={() => setImporting(false)} />
+            ) : editing ? (
               <CompEditor comp={editing} onSave={saveEdited} onCancel={() => setEditing(null)} />
             ) : selected ? (
               <>
@@ -244,6 +269,7 @@ export default function MainApp() {
                     {selected.id === pinnedId ? "Unpin from overlay" : "Pin to overlay"}
                   </button>
                   <button onClick={() => setEditing(selected)}>Edit</button>
+                  <ShareButton comp={selected} />
                   <button className="danger" onClick={() => remove(selected.id)}>
                     Delete
                   </button>
