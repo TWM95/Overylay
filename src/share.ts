@@ -135,9 +135,34 @@ function fromBase64Url(text: string): Uint8Array {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
-  return new Uint8Array(await new Response(out).arrayBuffer());
+/** Most a code may unpack to. A real comp is a few KB; this stops a tiny "zip bomb" code. */
+const MAX_UNPACKED = 256 * 1024;
+
+async function pipe(
+  bytes: Uint8Array,
+  stream: CompressionStream | DecompressionStream,
+  max = Infinity,
+): Promise<Uint8Array> {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      throw new Error("Unpacked code is too big.");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
 }
 
 /** Turns a comp into a share code. */
@@ -158,7 +183,7 @@ export async function decodeComp(text: string): Promise<Comp> {
   if (body.length > MAX_CODE) throw new Error("That code is too long to be a comp.");
   let comp: Comp | null = null;
   try {
-    const bytes = await pipe(fromBase64Url(body), new DecompressionStream("deflate-raw"));
+    const bytes = await pipe(fromBase64Url(body), new DecompressionStream("deflate-raw"), MAX_UNPACKED);
     comp = unpack(JSON.parse(new TextDecoder().decode(bytes)));
   } catch {
     comp = null;
