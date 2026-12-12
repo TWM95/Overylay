@@ -22,6 +22,7 @@
       },
       {
         "label": "overlay",
+        "create": false,
         "title": "Overylay overlay",
         "width": 320,
         "height": 480,
@@ -40,6 +41,7 @@
       },
       {
         "label": "tft-comps",
+        "create": false,
         "title": "Overylay TFT comps",
         "width": 340,
         "height": 470,
@@ -59,6 +61,7 @@
       },
       {
         "label": "tft-items",
+        "create": false,
         "title": "Overylay TFT items",
         "width": 300,
         "height": 330,

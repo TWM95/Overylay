@@ -24,7 +24,10 @@ use std::{
     },
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
 const LAYOUT_VERSION: u32 = 1;
 
@@ -359,20 +362,39 @@ fn default_layout(window: &WebviewWindow) -> Layout {
     }
 }
 
-/// At startup: put each overlay window where it was last saved, or its default spot.
-pub fn restore(app: &AppHandle) -> tauri::Result<()> {
+/// The overlay window with this label. It's only created the first time it's
+/// needed (from its settings in tauri.conf.json), hidden, where it was last saved.
+pub fn ensure(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
+    if let Some(window) = app.get_webview_window(label) {
+        return Ok(window);
+    }
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == label)
+        .ok_or(tauri::Error::WindowNotFound)?
+        .clone();
+    let window = WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    let layout = load(app, label).unwrap_or_else(|| default_layout(&window));
+    place(&window, &layout)?;
+    // The build card lets clicks pass through to the game. Boxes take the
+    // mouse over their own area.
+    window.set_ignore_cursor_events(label == BUILD)?;
+    Ok(window)
+}
+
+/// Closes the overlay windows not in `keep`, so a League game doesn't hold the
+/// TFT boxes in memory (and the other way round). They come back when needed.
+pub fn close_others(app: &AppHandle, keep: &[&str]) {
     for label in ALL {
-        let Some(window) = app.get_webview_window(label) else {
-            continue;
-        };
-        let layout = load(app, label).unwrap_or_else(|| default_layout(&window));
-        place(&window, &layout)?;
-        if is_box(label) {
-            // Boxes take the mouse over their own area.
-            window.set_ignore_cursor_events(false)?;
+        if !keep.contains(&label)
+            && let Some(window) = app.get_webview_window(label)
+        {
+            let _ = window.destroy();
         }
     }
-    Ok(())
 }
 
 /// Before showing: pull a window back on screen in case monitors changed.
@@ -449,9 +471,7 @@ pub fn start_moving(app: &AppHandle, labels: &[&str]) -> tauri::Result<bool> {
     }
     let mut shown_now = false;
     for label in labels {
-        let Some(window) = app.get_webview_window(label) else {
-            continue;
-        };
+        let window = ensure(app, label)?;
         if !window.is_visible()? {
             keep_on_screen(&window)?;
             window.show()?;
