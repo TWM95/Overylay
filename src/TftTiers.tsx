@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ItemIcon } from "./RecipeCard";
 import { fetchTiers } from "./recipes";
 import type { TftAugment, TftItem, TftItemTier, TftRecipes, TftTiers as Tiers } from "./types";
+import { Glyph, Loading } from "./ui";
 
 const CATEGORIES: { key: string; label: string }[] = [
   { key: "core", label: "Craftable" },
@@ -65,7 +66,7 @@ export default function TftTiers({ view, recipes }: { view: "items" | "augments"
         <div className="panel-head">
           <strong>{view === "items" ? "TFT item tier list" : "TFT augments"}</strong>
           <button onClick={() => load(true)} disabled={loading}>
-            {loading ? "Loading…" : "Check for new data"}
+            <Glyph name="refresh" size={15} /> {loading ? "Loading…" : "Check for new data"}
           </button>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
@@ -80,7 +81,7 @@ export default function TftTiers({ view, recipes }: { view: "items" | "augments"
       </div>
 
       {!data ? (
-        !error && <p className="muted">Loading from OP.GG… the first time takes about 10 seconds.</p>
+        !error && <Loading>Loading from OP.GG… the first time takes about 10 seconds.</Loading>
       ) : view === "items" ? (
         <div className="recipe-card tier-card">
           <nav className="tabs sub-tabs">
