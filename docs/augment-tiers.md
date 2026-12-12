@@ -60,21 +60,26 @@ proves the pipeline works. Real tiers need tens of thousands of games.
 - **The League client's TFT history lists the whole lobby** (8 players), not just
   you. Our match history code already reads it that way.
 
+## Probe results (Trevin's PC, December 2026)
+
+- **TFT: no augments.** 20 games, 160 player rows (whole lobby). Not one row has
+  an augment field at all. Rows have `placement`, `traits`, `units`, `level` and
+  so on, but Riot strips augments from the client's TFT history.
+- **Mayhem: augments for everyone.** 50 games, queue 2400, game mode `KIWI`,
+  500 player rows (all 10 players per game). Every row has `playerAugment1..6`
+  filled, plus `playerSubteamId` and `subteamPlacement`.
+
 ## Unknown until tested
 
 - **Do TFT games include augments right now?** Riot removed augments from match
   data in mid-2023, then said it would put them back at the Set 9.5 mid-set
   ([Dot Esports](https://dotesports.com/tft/news/mortdog-admits-tfts-ban-on-augment-stats-sites-was-naive-as-riot-changes-course)).
-  Riot's current TFT docs don't list an `augments` field, and one 2025 forum post
-  says augments are gone from the API. The probe answers this for the client's
-  copy of the data, which uses the same shape as the API's (it may not match the
-  API exactly, so step 2 below still matters).
+  Riot's current TFT docs don't list an `augments` field, one 2025 forum post
+  says augments are gone from the API, and the probe found none in the client's
+  copy. Very likely gone from the API too; one dev-key call would settle it.
 - **Does match-v5 return Mayhem games at all?** Two community projects report
   that it doesn't (one says Riot answers 403 for queue 2400). If true, Mayhem
   tiers can't be built from the Riot API, key or not.
-- **Does the League client have Mayhem augments?** One project's saved client
-  game shows `playerAugment1..4` filled for a Mayhem game. The probe checks this
-  on your own games.
 - **Are tier letters built from win rates allowed for League?** The policy bans
   displaying win rates. Whether a letter worked out from them counts is for Riot
   to say; we'd need to ask before shipping Mayhem tiers.
