@@ -29,3 +29,6 @@ src-tauri/certs/*.pem
 
 # Saved match JSON from scripts/probe-augments.mjs (your own games)
 augment-probe/
+
+# Augment collector output (examples/riot_collect)
+collector-data/

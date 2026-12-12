@@ -1,6 +1,6 @@
 # Our own augment tier lists: feasibility notes
 
-Status: prototype, not in the app. Checked December 2026, without a Riot API key.
+Status: collector ready, waiting on a Riot key. Nothing in the app yet. Checked December 2026.
 
 The idea: count augments in lots of games, grade each one by how players who took
 it did, and show a tier letter. This page says what's confirmed, what's still
@@ -90,19 +90,74 @@ proves the pipeline works. Real tiers need tens of thousands of games.
   displaying win rates. Whether a letter worked out from them counts is for Riot
   to say; we'd need to ask before shipping Mayhem tiers.
 
-## Remaining steps
+## Collecting with a Riot key
 
-1. Run the probe on your PC (no key). This settles both "unknown" data questions
-   for the client.
-2. Get a personal dev key and pull a few hundred TFT matches from `tft/match/v1`
-   to confirm `augments` is there in the API and how often it's filled.
-3. Check one known Mayhem match id against `lol/match/v5` with the dev key, to
-   confirm whether queue 2400 is refused.
-4. If TFT works: a small collector (ladder players from `tft/league/v1`, their
-   recent match ids, then the matches), storing only augment, placement, patch.
-   Re-run `build_tiers` per patch.
-5. Apply for a production key to share the tiers (aggregate stats with no player
-   identified is an approved use).
-6. Ship: a tier list in the main window and an in-game box you open yourself,
-   showing letters only. Update FEATURES.md then.
-7. Mayhem: only if match-v5 serves the games and Riot says letters are OK.
+The collector is `src-tauri/examples/riot_collect`. It runs on your PC (or any
+machine with Rust), reads the key from `.env` at the repo root, and is never
+built into the app, so the key can't leak through an installer.
+
+What it does:
+
+- `check`: about 8 calls. Answers the two open questions: does TFT match-v1
+  include augments, and does match-v5 serve Mayhem (queue 2400) or answer 403.
+- `tft`: Challenger, Grandmaster and Master players → their ranked games from
+  the last few days → augments and placement per player. Stops by itself after
+  20 matches in a row with no augments.
+- `mayhem`: there's no Mayhem ladder, so it starts from your Riot ID and spreads
+  to the other players in each game. Stops on the first 403.
+- `tiers`: grades the newest patch (or `--patch`) and writes
+  `collector-data/tiers/<game>-<patch>.json`, letters only.
+
+It stores only match id, patch, queue, and each player's augments and result.
+Player ids stay in memory and are never written. Restarting skips matches it
+already has.
+
+Speed: a personal or dev key allows 100 calls every 2 minutes, which is about
+2,500 to 2,900 matches an hour. Each TFT match gives about 24 augment picks, so
+a few hours gets the common augments past 200 games; a day (about 60,000
+matches) covers almost everything for a patch. TFT patches last two weeks, so
+a run of a few hours a day is enough.
+
+Where to run it: your PC to start (`--hours` stops it). Later, a scheduled
+GitHub Actions job with the key as a repository secret could run it daily
+without your PC.
+
+## Step by step for you
+
+1. **Sign in** at developer.riotgames.com with your Riot account and accept the
+   terms. Your dashboard shows a **development key** (`RGAPI-...`). It expires
+   every 24 hours; press **Regenerate** to get a new one.
+2. **Set up `.env`**: copy `.env.example` to `.env` at the repo root, paste the
+   key into `RIOT_API_KEY`, and set `RIOT_ID=Name#TAG`. Check `RIOT_PLATFORM` and
+   `RIOT_REGION` match your server (na1 and americas for North America).
+3. **Run the check** from `src-tauri`:
+   `cargo run --example riot_collect -- check`
+   and paste the output to Claude. This decides whether TFT, Mayhem, both or
+   neither can go ahead.
+4. **Register a personal key** (only if the check says yes): on the dashboard,
+   **Register Product** → **Personal API Key**. Suggested wording:
+   - Name: Overylay augment tiers
+   - Description: "Overylay is a free, ad-free desktop overlay for League of
+     Legends and TFT that I share with a few friends. This key runs a small
+     collector on my own PC that reads recent ranked TFT matches (and ARAM:
+     Mayhem matches if available) and counts which augments were picked and how
+     those players placed. It stores no player names or ids. The result is a
+     tier letter (S to D) per augment, shown in a list in the app and in an
+     in-game box the player opens themselves. It never pops up when augments are
+     offered, never reads the live game, shows no win rates for League augments,
+     and leaves out TFT Legend augments. The key is used only by the collector
+     and is never shipped in the app."
+   - Product URL: the GitHub repo.
+   Personal keys don't expire, have the same limits as a dev key, and are for
+   "the developer or a small private community", which fits friends only.
+   Sharing with the public would need a production key later.
+5. **Collect**: `cargo run --release --example riot_collect -- tft --hours 4`
+   (and `mayhem` if the check allowed it). Run it again any day; it adds to
+   what it has.
+6. **Build tiers**: `cargo run --example riot_collect -- tiers tft` prints the
+   list and writes the tier file.
+7. **Next code step (Claude)**: the app downloads the tier file and shows it in
+   the main window and an in-game box, with names and pictures, and FEATURES.md
+   moves it out of Planned.
+8. **Mayhem letters**: ask Riot (developer support) whether tier letters worked
+   out from augment results are OK before showing them, since win rates aren't.
