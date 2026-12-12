@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchMetaComps, metaCompId, metaToComp, percent, rollPlan } from "./meta";
 import { ShareButton } from "./ShareComp";
 import type { Comp, MetaComp, MetaComps as MetaData } from "./types";
+import { Glyph, Loading } from "./ui";
 
 const TRAIT_STYLE = ["", "bronze", "silver", "gold", "gold", "prismatic"];
 
@@ -132,8 +133,7 @@ export default function MetaComps({
       <div className="panel">
         <div className="panel-head">
           <strong>
-            TFT meta comps
-            {data?.setNumber ? ` · Set ${data.setNumber}` : ""}
+            {data?.setNumber ? `Set ${data.setNumber}` : "Current set"}
             {data?.patch ? ` · patch ${data.patch}` : ""}
           </strong>
           <div className="row">
@@ -144,7 +144,7 @@ export default function MetaComps({
                 </button>
               ))}
             <button onClick={() => load(true)} disabled={loading}>
-              {loading ? "Loading…" : "Check for new data"}
+              <Glyph name="refresh" size={15} /> {loading ? "Loading…" : "Check for new data"}
             </button>
           </div>
         </div>
@@ -171,7 +171,7 @@ export default function MetaComps({
               />
             );
           })
-        : !error && <p className="muted">Loading the meta comps…</p>}
+        : !error && <Loading>Loading the meta comps from OP.GG…</Loading>}
     </div>
   );
 }

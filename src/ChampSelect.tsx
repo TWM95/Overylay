@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { loadAutoImportItems, loadOnline, saveAutoImportItems, saveOnline } from "./settings";
 import type { ChampRunes, ImportResult, ItemBuild, ItemSet, ItemSetResult, LeagueStatus, RunePage } from "./types";
+import { EmptyState, Loading } from "./ui";
 
 const POSITIONS: Record<string, string> = {
   top: "Top",
@@ -195,22 +196,26 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
   }
 
   if (!status?.clientRunning) {
-    return <p className="muted">Open the League client to use the champ select helper.</p>;
+    return (
+      <EmptyState icon="plug" title="Open the League client">
+        The champ select helper wakes up when Overylay finds your League client.
+      </EmptyState>
+    );
   }
   if (status.phase !== "ChampSelect" || gameMode === "TFT") {
     return (
-      <div className="champ-intro">
-        <h2>Champ select helper</h2>
-        <p className="muted">
-          Join a League game (Draft, Ranked, Blind or ARAM). When you lock in a champion, this page shows Riot's
-          recommended runes and summoner spells, a popular item build, and buttons to import the runes and items into
-          your client.
-        </p>
-      </div>
+      <EmptyState icon="champ" title="Waiting for champ select">
+        Join a League game (Draft, Ranked, Blind or ARAM). When you lock in a champion, this page opens by itself with
+        Riot's recommended runes and summoner spells, a popular item build, and buttons to import them into your client.
+      </EmptyState>
     );
   }
   if (!championId) {
-    return <p className="muted">Lock in a champion to see runes and items.</p>;
+    return (
+      <EmptyState icon="champ" title="Pick your champion">
+        Lock in a champion to see runes and items.
+      </EmptyState>
+    );
   }
 
   return (
@@ -229,7 +234,7 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
           <span className="muted small">From Riot's recommendations in your client</span>
         </div>
         {runesError && <p className="error">{runesError}</p>}
-        {!runes && !runesError && <p className="muted">Loading…</p>}
+        {!runes && !runesError && <Loading>Loading runes…</Loading>}
         {runes && runes.pages.length === 0 && (
           <p className="muted">Riot has no recommended rune page for this champion and mode.</p>
         )}
@@ -321,7 +326,7 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
             champion, role and mode are sent, never your account.
           </p>
         )}
-        {online && itemsLoading && <p className="muted">Loading…</p>}
+        {online && itemsLoading && <Loading>Loading the item build…</Loading>}
         {online && itemsError && <p className="error">{itemsError}</p>}
         {online && items && (
           <>

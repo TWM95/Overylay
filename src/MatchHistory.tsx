@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { LeagueGame, LeagueStatus, MatchHistory as History, Named, PostGame, TftGame } from "./types";
+import { EmptyState, Glyph, Loading } from "./ui";
 
 function Icon({ item, size = 28 }: { item: Named; size?: number }) {
   return item.icon ? (
@@ -270,20 +271,24 @@ export default function MatchHistory({
           </button>
         </div>
         <button onClick={load} disabled={!running || loading}>
-          {loading ? "Loading…" : "Refresh"}
+          <Glyph name="refresh" size={15} /> {loading ? "Loading…" : "Refresh"}
         </button>
       </div>
 
       {!running ? (
-        <p className="muted">Open the League client to see your recent games.</p>
+        <EmptyState icon="plug" title="Open the League client">
+          Your recent games come straight from your League client, so it needs to be running.
+        </EmptyState>
       ) : error ? (
         <p className="error">{error}</p>
       ) : listError ? (
         <p className="error">Couldn't load your {game === "league" ? "League" : "TFT"} games: {listError}</p>
       ) : !history ? (
-        <p className="muted">Loading your games…</p>
+        <Loading>Loading your games…</Loading>
       ) : list && list.length === 0 ? (
-        <p className="muted">No recent {game === "league" ? "League" : "TFT"} games on this account.</p>
+        <EmptyState icon="history" title={`No recent ${game === "league" ? "League" : "TFT"} games`}>
+          Play a game on this account and it shows up here, with a summary right after it ends.
+        </EmptyState>
       ) : (
         <ul className="game-list">
           {game === "league"

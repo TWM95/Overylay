@@ -8,14 +8,14 @@ The full list, grouped by game and with every hotkey, is in **[FEATURES.md](FEAT
 
 - **Client detection:** finds the running League client and shows the current phase (lobby, queue, champ select, in game) and mode (TFT or League).
 - **TFT comps:** write your own comp guides (units, items, traits, game plan) in the main window. They're saved locally on your PC. **Share** copies a comp as a short code a friend pastes in with **Paste a friend's comp**; no server involved.
-- **TFT meta comps:** the **TFT meta** tab lists the current top comps from OP.GG (units, carry items, traits, difficulty, average place, top 4 rate). **Pin to overlay** copies one into your comps and pins it for in-game use.
-- **League champ select helper:** when you lock in a champion, the **League champ select** tab shows Riot's recommended runes and summoner spells, a popular item build and skill order, an **Import runes** button that saves the page into your client, and an **Import items** button that puts the item build in the in-game shop as an item set (optionally automatic when you lock in).
+- **TFT meta comps:** the **Meta comps** page lists the current top comps from OP.GG (units, carry items, traits, difficulty, average place, top 4 rate). **Pin to overlay** copies one into your comps and pins it for in-game use.
+- **League champ select helper:** when you lock in a champion, the **Champ select** page shows Riot's recommended runes and summoner spells, a popular item build and skill order, an **Import runes** button that saves the page into your client, and an **Import items** button that puts the item build in the in-game shop as an item set (optionally automatic when you lock in).
 - **In-game League build:** once a League game starts, **Ctrl+Shift+O** shows your item build (starting items, core, boots, later items, skill order) instead of TFT comps. It uses the champion you locked in champ select, or asks the client if you started Overylay mid-game. Items you've already bought are dimmed with a tick.
 - **TFT in-game boxes:** **Ctrl+Shift+O** shows a **Comps** box and an **Items** box, each its own window you drag by the title bar, resize from the corner and shrink to a tab. The Comps box shows the pinned comp as champion pictures with star goals and item pictures, Early/Mid/Late boards, carousel component priority, and 🔒 marks you set for champions that need unlocking; **☰** lets you pick another comp in game. The Items box is a recipe grid. Hover anything for details. A box only takes the mouse over its own area. Run the game in **borderless** or **windowed** mode; exclusive fullscreen hides other windows.
-- **TFT item recipes:** the **TFT items** tab shows the current set's item combinations (component + component = item) as a grid and a list. It follows new sets on its own.
-- **TFT item tier list and augments:** the **TFT items** tab also has **Item tiers** (S, A, B and C for craftable items, artifacts, emblems and support items, ranked by average placement in OP.GG's ranked games) and **Augments** (every augment in the set by Silver, Gold and Prismatic, with search). Main window only, never on the overlay.
+- **TFT item recipes:** the **Items & augments** page shows the current set's item combinations (component + component = item) as a grid and a list. It follows new sets on its own.
+- **TFT item tier list and augments:** the **Items & augments** page also has **Item tiers** (S, A, B and C for craftable items, artifacts, emblems and support items, ranked by average placement in OP.GG's ranked games) and **Augments** (every augment in the set by Silver, Gold and Prismatic, with search). Main window only, never on the overlay.
 - **Move the overlay:** TFT boxes move any time. For the click-through League build card, press **Ctrl+Shift+M** (or **Move overlay** in the main window) to drag it anywhere and resize it from the bottom-right corner. Press **Done**, Enter or Esc to finish. Overylay remembers each spot, pulls windows back on screen if a monitor is unplugged, and **Reset** puts them back where they started.
-- **Match history and post-game review:** the **Match history** tab lists your last 20 League games (champion, result, KDA, CS, items) and TFT games (placement, final comp, traits, items). When a game ends, the tab opens with a summary of it compared with your usual numbers. It reads the League client's own history, so no Riot API key is needed.
+- **Match history and post-game review:** the **Match history** page lists your last 20 League games (champion, result, KDA, CS, items) and TFT games (placement, final comp, traits, items). When a game ends, the tab opens with a summary of it compared with your usual numbers. It reads the League client's own history, so no Riot API key is needed.
 
 ## Staying within Riot's rules
 
@@ -43,9 +43,9 @@ In game, TFT overlays may only show static guides you picked before the game. No
 
 - No ads, analytics, or telemetry.
 - Installed copies check `github.com/TWM95/Overylay/releases` once at startup for a newer version. Nothing about you is sent. An update is only installed if its signature matches the public key built into the app, and the signature must name the same version the release claims (so an old release can't be passed off as new). Builds you run with `npm run tauri dev` never check.
-- Another internet request is the optional item build lookup from OP.GG during champ select. It sends just the champion, role and mode (never your Riot ID or account), uses HTTPS with standard certificates, follows no redirects, and is cached for an hour. Untick **Get items from OP.GG** in the League tab to turn it off.
-- TFT meta comps are fetched from the same OP.GG server only when you open the **TFT meta** tab or the comp list in the in-game **Comps** box, and kept in memory for an hour. Nothing about you is sent (only the app's name and version, which OP.GG asks apps to include).
-- TFT item recipes are downloaded from `raw.communitydragon.org` only when you open the **TFT items** tab or turn the recipes on in the overlay, then saved (`tft-recipes.json` in the app's config folder) and rechecked at most every 12 hours. Nothing about you is sent. HTTPS only, redirects only within Community Dragon, and the download is size-capped. If it can't be reached, the last saved copy is used.
+- Another internet request is the optional item build lookup from OP.GG during champ select. It sends just the champion, role and mode (never your Riot ID or account), uses HTTPS with standard certificates, follows no redirects, and is cached for an hour. Untick **Get items from OP.GG** on the **Champ select** page to turn it off.
+- TFT meta comps are fetched from the same OP.GG server only when you open the **Meta comps** page or the comp list in the in-game **Comps** box, and kept in memory for an hour. Nothing about you is sent (only the app's name and version, which OP.GG asks apps to include).
+- TFT item recipes are downloaded from `raw.communitydragon.org` only when you open the **Items & augments** page or turn the recipes on in the overlay, then saved (`tft-recipes.json` in the app's config folder) and rechecked at most every 12 hours. Nothing about you is sent. HTTPS only, redirects only within Community Dragon, and the download is size-capped. If it can't be reached, the last saved copy is used.
 - Talks only to `127.0.0.1` over HTTPS, trusting **only** Riot's local root certificate (`src-tauri/certs/riotgames.pem`). System CAs are disabled for these calls.
 - Client credentials are read from the running client each time and never stored.
 - Strict content security policy: the UI can load only its own bundled files.
@@ -161,16 +161,16 @@ npm install
 
 | Path | What it is |
 | --- | --- |
-| `src/` | React UI. `MainApp.tsx` is the main window, `Overlay.tsx` the overlay. |
+| `src/` | React UI. `MainApp.tsx` is the main window, `Overlay.tsx` the overlay, `ui.tsx` the shared icons and empty and loading states. |
 | `src-tauri/src/league.rs` | Finds the client and reads its phase. |
 | `src-tauri/src/champ.rs` | Champ select pick, Riot's recommended runes, rune import. |
 | `src-tauri/src/item_sets.rs` | Saves the item build as an item set in the client. |
 | `src-tauri/src/opgg.rs` | Item builds from OP.GG. |
 | `src-tauri/src/ingame.rs` | The League build card in the overlay, and your bought items. |
 | `src/BuildCard.tsx` | The League build card in the overlay. |
-| `src/ChampSelect.tsx` | The League champ select tab. |
+| `src/ChampSelect.tsx` | The League **Champ select** page. |
 | `src-tauri/src/tft_items.rs` | TFT item recipes from Community Dragon. |
-| `src/TftItems.tsx`, `src/RecipeCard.tsx` | The TFT items tab and the recipe grid. |
+| `src/TftItems.tsx`, `src/RecipeCard.tsx` | The **Items & augments** page and the recipe grid. |
 | `src-tauri/src/lib.rs` | App setup, overlay toggle, hotkey, background polling. |
 | `src-tauri/capabilities/` | What each window is allowed to call. |
 | `src-tauri/tauri.conf.json` | Windows, CSP, bundle settings. |

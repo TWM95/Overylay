@@ -3,6 +3,7 @@ import RecipeCard from "./RecipeCard";
 import TftTiers from "./TftTiers";
 import { fetchRecipes } from "./recipes";
 import type { TftRecipes } from "./types";
+import { Glyph, Loading } from "./ui";
 
 function checkedText(secs: number): string {
   if (!secs) return "";
@@ -55,7 +56,7 @@ export default function TftItems() {
           <div className="panel-head">
             <strong>TFT item recipes</strong>
             <button onClick={() => load(true)} disabled={loading}>
-              {loading ? "Loading…" : "Check for new data"}
+              <Glyph name="refresh" size={15} /> {loading ? "Loading…" : "Check for new data"}
             </button>
           </div>
           <p className="muted small" style={{ margin: 0 }}>
@@ -72,7 +73,7 @@ export default function TftItems() {
           )}
           {error && <p className="error">{error}</p>}
         </div>
-        {data ? <RecipeCard data={data} /> : !error && <p className="muted">Loading the item recipes…</p>}
+        {data ? <RecipeCard data={data} /> : !error && <Loading>Loading the item recipes…</Loading>}
       </>
     );
   }
