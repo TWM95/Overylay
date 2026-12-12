@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { dragWindow, resetOverlayLayout, resizeWindow, stopMoving, useAppEvent } from "../appEvents";
+import { dragWindow, getMoveMode, resetOverlayLayout, resizeWindow, stopMoving, useAppEvent } from "../appEvents";
 
 /** Shows a hover card inside the box. */
 type ShowTip = (content: ReactNode | null, e?: MouseEvent) => void;
@@ -66,6 +66,8 @@ export default function Box({
     invoke<boolean>("get_box_minimized")
       .then(setMinimized)
       .catch(() => {});
+    // The window is created when it's first shown, maybe in move mode.
+    getMoveMode().then(setMoving);
   }, []);
   useAppEvent<boolean>("box-minimized", setMinimized);
   useAppEvent<boolean>("overlay-move-mode", setMoving);

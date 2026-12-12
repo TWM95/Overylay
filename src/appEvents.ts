@@ -18,6 +18,11 @@ export function useAppEvent<T>(name: string, handler: (payload: T) => void) {
   }, [name]);
 }
 
+/** Whether overlay move mode is on now, for a window that just opened. */
+export function getMoveMode(): Promise<boolean> {
+  return invoke<boolean>("get_overlay_move_mode").catch(() => false);
+}
+
 /** Turns overlay move mode off. */
 export function stopMoving() {
   invoke("set_overlay_move_mode", { enabled: false }).catch(() => {});

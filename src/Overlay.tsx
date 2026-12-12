@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { dragWindow, resetOverlayLayout, resizeWindow, stopMoving, useAppEvent } from "./appEvents";
+import { dragWindow, getMoveMode, resetOverlayLayout, resizeWindow, stopMoving, useAppEvent } from "./appEvents";
 import BuildCard from "./BuildCard";
 
 /** The card is designed at this width. Wider or narrower windows scale it up or down. */
@@ -28,6 +28,15 @@ export default function Overlay() {
       .catch(() => {});
   });
   useAppEvent<boolean>("overlay-move-mode", setMoving);
+
+  // The window is created when it's first shown, so check how it starts.
+  useEffect(() => {
+    getCurrentWindow()
+      .isVisible()
+      .then(setVisible)
+      .catch(() => {});
+    getMoveMode().then(setMoving);
+  }, []);
 
   useEffect(() => {
     const onResize = () => setZoom(cardZoom());

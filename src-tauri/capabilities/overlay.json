@@ -18,6 +18,7 @@
     "allow-get-game-build",
     "allow-get-owned-items",
     "allow-set-overlay-move-mode",
+    "allow-get-overlay-move-mode",
     "allow-reset-overlay-layout",
     "allow-get-tft-recipes",
     "allow-get-tft-meta-comps",

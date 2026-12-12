@@ -559,15 +559,22 @@ fn get_box_minimized(window: WebviewWindow) -> bool {
     overlay::is_minimized(window.label())
 }
 
+// Async, because creating a window from a plain command can hang on Windows.
 #[tauri::command]
-fn toggle_overlay(app: AppHandle) -> Result<bool, String> {
+async fn toggle_overlay(app: AppHandle) -> Result<bool, String> {
     toggle_overlay_window(&app).map_err(|e| e.to_string())
 }
 
 /// Turns move mode on or off. Returns whether it's on.
 #[tauri::command]
-fn set_overlay_move_mode(app: AppHandle, enabled: bool) -> Result<bool, String> {
+async fn set_overlay_move_mode(app: AppHandle, enabled: bool) -> Result<bool, String> {
     set_move_mode(&app, enabled).map_err(|e| e.to_string())
+}
+
+/// Whether move mode is on, for an overlay window that just opened.
+#[tauri::command]
+fn get_overlay_move_mode() -> bool {
+    overlay::moving()
 }
 
 /// Puts the overlay back at its default spot and size.
@@ -608,9 +615,7 @@ fn toggle_overlay_window(app: &AppHandle) -> tauri::Result<bool> {
     let show = !any_visible && !labels.is_empty();
     if show {
         for label in labels {
-            let Some(window) = app.get_webview_window(label) else {
-                continue;
-            };
+            let window = overlay::ensure(app, label)?;
             overlay::keep_on_screen(&window)?;
             window.show()?;
             // The build card lets clicks pass through to the game, so it never
@@ -714,6 +719,7 @@ fn start_league_watcher(app: AppHandle) {
                 // and build, so it never pops up with something unexpected.
                 if content_changed {
                     let _ = hide_overlay(&app);
+                    overlay::close_others(&app, overlay_labels(status.overlay));
                 }
                 let _ = app.emit("league-status", status);
             }
@@ -736,11 +742,18 @@ pub fn run() {
                     if event.state != ShortcutState::Pressed {
                         return;
                     }
-                    if shortcut == &toggle_shortcut {
-                        let _ = toggle_overlay_window(app);
-                    } else if shortcut == &move_shortcut {
-                        let _ = set_move_mode(app, !overlay::moving());
-                    }
+                    // Off the main thread, since these may create an overlay
+                    // window, which can hang inside an event handler on Windows.
+                    let app = app.clone();
+                    let toggle = shortcut == &toggle_shortcut;
+                    let toggle_move = shortcut == &move_shortcut;
+                    tauri::async_runtime::spawn(async move {
+                        if toggle {
+                            let _ = toggle_overlay_window(&app);
+                        } else if toggle_move {
+                            let _ = set_move_mode(&app, !overlay::moving());
+                        }
+                    });
                 })
                 .build(),
         )
@@ -758,6 +771,7 @@ pub fn run() {
             get_league_status,
             toggle_overlay,
             set_overlay_move_mode,
+            get_overlay_move_mode,
             reset_overlay_layout,
             get_champ_runes,
             get_item_build,
@@ -799,10 +813,6 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            if let Some(overlay) = app.get_webview_window(overlay::BUILD) {
-                overlay.set_ignore_cursor_events(true)?;
-            }
-            overlay::restore(app.handle())?;
             start_league_watcher(app.handle().clone());
             Ok(())
         })
