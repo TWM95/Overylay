@@ -4,7 +4,6 @@
 //! Everything here goes through the League client on this PC (see `league.rs`).
 
 use crate::league::Lcu;
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -303,27 +302,6 @@ pub fn is_allowed_asset(path: &str) -> bool {
         && !path.contains(['?', '#', '%', '\\'])
         && !path.split('/').any(|seg| seg == "." || seg == "..")
         && !path.contains("..")
-}
-
-/// Fetches a client image and returns it as a `data:` URL (the UI can't load anything else).
-pub async fn asset_data_url(lcu: &Lcu<'_>, path: &str) -> Result<String, String> {
-    if !is_allowed_asset(path) {
-        return Err("Not an allowed client image.".into());
-    }
-    let bytes = lcu.get_bytes(path).await?;
-    let mime = if bytes.starts_with(b"\x89PNG") {
-        "image/png"
-    } else if bytes.starts_with(&[0xFF, 0xD8]) {
-        "image/jpeg"
-    } else if bytes.starts_with(b"RIFF") {
-        "image/webp"
-    } else {
-        return Err("Not an image.".into());
-    };
-    Ok(format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
 }
 
 /// The rune page the UI asks us to import.

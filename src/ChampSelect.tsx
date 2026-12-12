@@ -18,7 +18,7 @@ const POSITIONS: Record<string, string> = {
   NONE: "Any role",
 };
 
-/** Fetches client images (as data: URLs) for the given paths. */
+/** Gets picture links for the given client image paths. */
 function useClientImages(paths: string[]): Record<string, string> {
   const [images, setImages] = useState<Record<string, string>>({});
   const key = paths.filter(Boolean).sort().join("|");
