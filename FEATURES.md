@@ -8,8 +8,9 @@ Everything Overylay can do today, grouped by game. Overylay runs on Windows and 
 
 | Keys | What it does |
 | --- | --- |
-| **Ctrl+Shift+O** | Show or hide the overlay on top of your game. |
-| **Ctrl+Shift+M** | Move the overlay: drag it anywhere and resize it from the bottom-right corner. Press it again, or **Enter** or **Esc**, to finish. |
+| **Ctrl+Shift+O** | Show or hide the overlay on top of your game (in TFT, the **Comps** and **Items** boxes). |
+| **Ctrl+Shift+M** | Move mode. For the League build card: drag it anywhere and resize it from the bottom-right corner, then press it again, or **Enter** or **Esc**, to finish. TFT boxes can be dragged any time; move mode just outlines them and offers **Reset**. |
+| **Right-click** a champion in the TFT **Comps** box | Mark it as "needs unlocking" (🔒), or clear the mark. |
 
 The hotkeys work even while the game is focused. Set the game's **Window Mode** to **Borderless** (or windowed), because full screen hides the overlay.
 
@@ -19,14 +20,20 @@ The hotkeys work even while the game is focused. Set the game's **Window Mode** 
 - **Meta comps browser.** The **TFT meta** tab lists today's top comps from OP.GG, best tier first (OP, S, A…). Each one shows its units (carries first, with their items), active traits, difficulty, when to level or roll, and how it does: average place, top 4 rate and how often it's played. Use the tier buttons to filter, open **Earlier boards** to see what to play at levels 5 and 7, and press **Check for new data** to refresh (it also refreshes by itself every hour).
 - **Pin a meta comp.** Press **Pin to overlay** on any meta comp to copy it into your **TFT comps** list and pin it, so **Ctrl+Shift+O** shows it in game. **Copy to My comps** saves it without pinning. Copies are yours to edit. The overlay shows only the guide, never the stats.
 - **Pin a comp to the overlay.** Pick a comp and press **Pin to overlay**. Press **Ctrl+Shift+O** in a TFT game and it shows on top of the game. A 📌 marks the pinned comp in the list.
-- **Click-through overlay.** The overlay never takes your mouse, so you can keep playing while it's up.
-- **Item recipes.** The **TFT items** tab shows every item combination for the current set (component + component = item), as a grid and as a list. It updates by itself when a new set comes out, and **Check for new data** checks right away.
+- **In-game boxes.** In TFT, **Ctrl+Shift+O** shows two boxes on top of the game: **Comps** and **Items**. Each one is separate: drag it by its title bar, resize it from its bottom-right corner, and press **—** to shrink it to a small tab (press **▢** on the tab to open it again). Overylay remembers where each box is, how big it is and whether it's shrunk. A box only takes your mouse when the pointer is over it; everywhere else, clicks go to the game.
+- **Pictures with details on hover.** Champions and items in the boxes show as pictures. Hover one to see its name and details: for a champion, its star goal, traits and items; for an item, its recipe and what it does. Pictures come from your League client, so they work on patch day. If a picture can't be found, you'll see short letters instead.
+- **Pick a comp in game.** In the **Comps** box, press **☰** to scroll through your own comps and today's meta comps, and click one to pin it (press **‹** to go back). It's also saved to your **TFT comps** list. The list shows only the guides, never tiers or stats.
+- **Pinned comp as pictures.** The **Comps** box shows the pinned comp's champions as pictures, with a star goal on each (★★ or gold ★★★) and its recommended items as small pictures underneath. Carries have a gold border.
+- **Early, mid and late boards.** For meta comps, press **Early**, **Mid** or **Late** in the **Comps** box to see which champions to play at level 5, level 7 and at the end.
+- **Carousel priority.** The bottom of the **Comps** box shows which components to grab on carousels, most needed first, with how many of each the comp's items use. It comes only from the guide, never from your board.
+- **Champions that need unlocking.** Right-click a champion in the **Comps** box to mark it with a 🔒 (right-click again to clear it). The mark shows everywhere that champion appears and is saved on your PC. You set these yourself, because the data sources don't say which champions need unlocking.
+- **Items box.** A component × component grid of what each pair makes, with pictures. Hover any item for its recipe and what it does. It starts shrunk to a tab, since it's mostly a quick reference.
+- **Item recipes.** The **TFT items** tab shows every item combination for the current set (component + component = item), as a grid and as a list. It updates by itself when a new set comes out, and **Check for new data** checks right away. In game, use the **Items** box instead.
 - **Item tier list.** In the **TFT items** tab, press **Item tiers** to see items sorted into S, A, B and C, with separate lists for **Craftable** items, **Artifacts**, **Emblems** and **Support** items. Tiers come from how well the champions holding each item placed in recent ranked games (from OP.GG), and the small number under each item is its average placement (lower is better). Hover an item to see its recipe and top-4 rate. It's only in the main window, not on the overlay.
 - **Augment list.** Press **Augments** in the **TFT items** tab to see every augment in the current set, grouped into Prismatic, Gold and Silver, with what each one does. Type in the search box to find one by name or effect. There are no augment stats or win rates.
-- **Recipe grid on the overlay.** Tick **Show the recipe grid on the overlay** in the **TFT items** tab to keep the recipe grid on the overlay during TFT games, under your pinned comp.
 - **TFT match history.** In the **Match history** tab, press **TFT** to see your last 20 TFT games: your placement, game mode, level, active traits, and your final board with each unit's stars and items.
 - **TFT post-game summary.** When a TFT game is over, the **Match history** tab opens with your placement, final comp and traits, and how it compares with your usual placement. It can take a few minutes, because the client only saves the game once the whole lobby has finished.
-- **Follows Riot's TFT rules.** In game, the overlay only shows guides you picked before the game. It never gives advice based on your board and never scouts other players.
+- **Follows Riot's TFT rules.** In game, the boxes only show guides and item info you pick yourself. They never give advice based on your board or shop, never scout other players, and never show win rates or placements.
 
 ## League of Legends
 
@@ -45,13 +52,14 @@ The hotkeys work even while the game is focused. Set the game's **Window Mode** 
 ## Every game
 
 - **Shows what the client is doing.** The top bar shows whether the League client is running, what you're doing (lobby, queue, champ select or in game) and the mode (TFT or League).
-- **Right overlay for the game.** The overlay shows your pinned comp in TFT and your build in League games, and hides itself when you switch between them. In League lobbies and champ select it stays off.
-- **Move and resize the overlay.** Press **Ctrl+Shift+M** (or **Move overlay** in the main window), then drag and resize. Overylay remembers where you put it, pulls it back on screen if you unplug a monitor, and **Reset** puts it back where it started. The card scales with the overlay's size.
+- **Right overlay for the game.** The overlay shows the TFT boxes in TFT and your build card in League games, and hides itself when you switch between them. In League lobbies and champ select it stays off.
+- **Move and resize the overlay.** TFT boxes move and resize any time (see above). For the League build card, press **Ctrl+Shift+M** (or **Move overlay** in the main window), then drag and resize. Overylay remembers where everything is, pulls it back on screen if you unplug a monitor, and **Reset** puts everything back where it started. The build card scales with its size.
 - **Easy install and automatic updates.** Friends can install Overylay with a normal Windows installer. When a new version is out, a banner offers **Update and restart** (or **Later**). Updates are checked for their signature before they install.
-- **No ads, no tracking.** No ads, no analytics, and no account details are ever sent anywhere. Match history comes from your own League client, so you don't need a Riot API key. The only things the app downloads from the internet are updates, the OP.GG item build (which you can turn off), TFT item recipes, the TFT item tier list and augment list (from OP.GG), and the TFT meta comps (only when you open the **TFT meta** tab).
+- **No ads, no tracking.** No ads, no analytics, and no account details are ever sent anywhere. Match history comes from your own League client, so you don't need a Riot API key. The only things the app downloads from the internet are updates, the OP.GG item build (which you can turn off), TFT item recipes, the TFT item tier list, item list and augment list (from OP.GG), the TFT meta comps (only when you open the **TFT meta** tab or the comp list in the **Comps** box), and champion and item pictures from Community Dragon when your League client isn't running.
 
 ## Planned
 
 These aren't available yet.
 
 - **Path of Exile:** a price-check hotkey. Not started yet.
+- **In-game TFT augment tier list (to consider).** A box you open yourself and search, showing tier letters only. Riot's TFT rules allow augment info that's available before the game, but nothing that pops up when augments are offered, and no Legend win rates. Still open: where the tiers come from (letters you set yourself, or our own tiers from Riot match data, which needs a Riot production key to share).

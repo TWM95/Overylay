@@ -1,3 +1,4 @@
+import { plainName, starsOf } from "./tft";
 import type { Comp } from "./types";
 
 export default function CompCard({ comp, compact = false }: { comp: Comp; compact?: boolean }) {
@@ -20,7 +21,10 @@ export default function CompCard({ comp, compact = false }: { comp: Comp; compac
       <ul className="units">
         {comp.units.map((u, i) => (
           <li key={`${u.name}-${i}`}>
-            <span className="unit">{u.name}</span>
+            <span className="unit">
+              {plainName(u.name)}
+              {(starsOf(u) ?? 0) >= 2 && <span className="stars"> {"★".repeat(starsOf(u) ?? 0)}</span>}
+            </span>
             {u.items.length > 0 && <span className="items">{u.items.join(" · ")}</span>}
           </li>
         ))}

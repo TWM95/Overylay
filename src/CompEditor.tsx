@@ -1,26 +1,44 @@
 import { useState } from "react";
-import type { Comp } from "./types";
+import { plainName, starsOf } from "./tft";
+import type { Comp, CompUnit } from "./types";
 
-/** One unit per line: `Unit name: item, item, item`. */
+/** One unit per line: `Unit name ★★★: item, item, item`. Stars are the star goal. */
 function unitsToText(comp: Comp): string {
   return comp.units
-    .map((u) => (u.items.length ? `${u.name}: ${u.items.join(", ")}` : u.name))
+    .map((u) => {
+      const stars = starsOf(u);
+      const name = plainName(u.name) + (stars && stars >= 2 ? ` ${"★".repeat(stars)}` : "");
+      return u.items.length ? `${name}: ${u.items.join(", ")}` : name;
+    })
     .join("\n");
 }
 
-function textToUnits(text: string): Comp["units"] {
+function textToUnits(text: string, old: CompUnit[]): CompUnit[] {
   return text
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
-      const [name, items = ""] = line.split(":");
-      return {
-        name: name.trim(),
+      const [rawName, items = ""] = line.split(":");
+      const typed: CompUnit = {
+        name: rawName.trim(),
         items: items
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
+      };
+      const name = plainName(typed.name);
+      const stars = starsOf(typed);
+      // Keep what the app knew about a unit (its id, item ids, carry) if it's unchanged.
+      const before = old.find((u) => plainName(u.name) === name);
+      const sameItems = before && before.items.join("|") === typed.items.join("|");
+      return {
+        name,
+        items: typed.items,
+        stars,
+        ...(before?.apiName ? { apiName: before.apiName } : {}),
+        ...(sameItems && before?.itemIds ? { itemIds: before.itemIds } : {}),
+        ...(before?.carry ? { carry: true } : {}),
       };
     });
 }
@@ -53,7 +71,7 @@ export default function CompEditor({ comp, onSave, onCancel }: Props) {
             .split(",")
             .map((s) => s.trim())
             .filter(Boolean),
-          units: textToUnits(units),
+          units: textToUnits(units, comp.units),
           notes: notes.trim(),
         });
       }}
@@ -79,7 +97,8 @@ export default function CompEditor({ comp, onSave, onCancel }: Props) {
         <input value={traits} onChange={(e) => setTraits(e.target.value)} />
       </label>
       <label>
-        Units, one per line as <code>Unit: item, item</code>
+        Units, one per line as <code>Unit: item, item</code>. Add <code>★★</code> or <code>★★★</code> (or{" "}
+        <code>3*</code>) after a name for its star goal.
         <textarea rows={8} value={units} onChange={(e) => setUnits(e.target.value)} />
       </label>
       <label>

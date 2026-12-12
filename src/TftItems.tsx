@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { emitTo } from "@tauri-apps/api/event";
 import RecipeCard from "./RecipeCard";
 import TftTiers from "./TftTiers";
-import { fetchRecipes, loadShowRecipes, saveShowRecipes } from "./recipes";
+import { fetchRecipes } from "./recipes";
 import type { TftRecipes } from "./types";
 
 function checkedText(secs: number): string {
@@ -13,36 +12,24 @@ function checkedText(secs: number): string {
 type View = "recipes" | "items" | "augments";
 
 /**
- * Main window tab: the current set's item recipes (and the switch that puts them
- * on the overlay), the item tier list, and the augment list.
+ * Main window tab: the current set's item recipes, the item tier list, and the augment list.
  */
 export default function TftItems() {
   const [view, setView] = useState<View>("recipes");
   const [data, setData] = useState<TftRecipes | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [onOverlay, setOnOverlay] = useState(loadShowRecipes);
 
   function load(refresh: boolean) {
     setLoading(true);
     setError(null);
     fetchRecipes(refresh)
-      .then((d) => {
-        setData(d);
-        // Let the overlay pick up the new copy too.
-        emitTo("overlay", "tft-recipes-updated").catch(() => {});
-      })
+      .then(setData)
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false));
   }
 
   useEffect(() => load(false), []);
-
-  function toggleOverlay(show: boolean) {
-    setOnOverlay(show);
-    saveShowRecipes(show);
-    emitTo("overlay", "overlay-recipes", show).catch(() => {});
-  }
 
   return (
     <div className="recipes-page">
@@ -71,10 +58,10 @@ export default function TftItems() {
               {loading ? "Loading…" : "Check for new data"}
             </button>
           </div>
-          <label className="toggle">
-            <input type="checkbox" checked={onOverlay} onChange={(e) => toggleOverlay(e.target.checked)} />
-            Show the recipe grid on the overlay (Ctrl+Shift+O)
-          </label>
+          <p className="muted small" style={{ margin: 0 }}>
+            In game, the <strong>Items</strong> box (Ctrl+Shift+O) has the same grid with pictures. Hover an item there
+            for its recipe and what it does.
+          </p>
           <p className="muted small" style={{ margin: 0 }}>
             From Community Dragon, which publishes Riot's own TFT data after every patch, so this follows new sets by
             itself.

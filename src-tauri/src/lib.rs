@@ -6,6 +6,7 @@ mod league;
 mod opgg;
 mod opgg_tft;
 mod overlay;
+mod tft_assets;
 mod tft_items;
 mod tft_meta;
 mod updater;
@@ -68,8 +69,9 @@ use league::{Credentials, Lcu, LeagueStatus, OverlayContent};
 use opgg::{ItemBuild, OpggClient};
 use opgg_tft::{TftTiers, TftTiersClient};
 use std::{collections::HashMap, sync::Mutex, time::Duration};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
+use tft_assets::{ItemReference, TftAssets, TftAssetsClient};
 use tft_items::{TftItemsClient, TftRecipes};
 use tft_meta::{MetaComps, TftMetaClient};
 
@@ -85,6 +87,7 @@ struct AppState {
     tft_items: TftItemsClient,
     tft_tiers: TftTiersClient,
     tft_meta: TftMetaClient,
+    tft_assets: TftAssetsClient,
     /// Your champion from champ select, kept in memory until the game is over.
     last_pick: Mutex<Option<RememberedPick>>,
     /// The last build card, so showing the overlay again doesn't refetch it.
@@ -115,6 +118,7 @@ impl AppState {
             tft_items: TftItemsClient::new().expect("TLS setup for Community Dragon"),
             tft_tiers: TftTiersClient::new(),
             tft_meta: TftMetaClient::new(),
+            tft_assets: TftAssetsClient::new().expect("TLS setup for Community Dragon"),
             last_pick: Mutex::default(),
             card: Mutex::default(),
             post_game: Mutex::default(),
@@ -545,6 +549,44 @@ async fn get_tft_meta_comps(
     state.tft_meta.comps(&state.opgg, refresh).await
 }
 
+/// Names, details and pictures of TFT units and items, for the in-game boxes.
+/// Each list holds ids (`DA_Jhin19`) or plain names (`Jhin`).
+#[tauri::command]
+async fn get_tft_assets(
+    state: State<'_, AppState>,
+    units: Vec<String>,
+    items: Vec<String>,
+) -> Result<TftAssets, String> {
+    let creds = state.creds.lock().unwrap().clone();
+    Ok(state
+        .tft_assets
+        .assets(&state.opgg, &state.lcu_http, creds, units, items)
+        .await)
+}
+
+/// Components and what each pair makes, with pictures, for the TFT items box.
+#[tauri::command]
+async fn get_tft_item_reference(state: State<'_, AppState>) -> Result<ItemReference, String> {
+    let creds = state.creds.lock().unwrap().clone();
+    state
+        .tft_assets
+        .item_reference(&state.opgg, &state.lcu_http, creds)
+        .await
+}
+
+/// Minimizes the box that asks to a small tab, or opens it back up.
+/// A box can only change itself.
+#[tauri::command]
+fn set_box_minimized(app: AppHandle, window: WebviewWindow, minimized: bool) -> Result<(), String> {
+    overlay::set_minimized(&app, &window, minimized).map_err(|e| e.to_string())
+}
+
+/// Whether the box that asks is minimized.
+#[tauri::command]
+fn get_box_minimized(window: WebviewWindow) -> bool {
+    overlay::is_minimized(window.label())
+}
+
 #[tauri::command]
 fn toggle_overlay(app: AppHandle) -> Result<bool, String> {
     toggle_overlay_window(&app).map_err(|e| e.to_string())
@@ -562,16 +604,22 @@ fn reset_overlay_layout(app: AppHandle) -> Result<(), String> {
     overlay::reset(&app).map_err(|e| e.to_string())
 }
 
+/// The overlay windows that go with what the overlay shows now.
+fn overlay_labels(content: Option<OverlayContent>) -> &'static [&'static str] {
+    match content {
+        Some(OverlayContent::Comps) => &overlay::TFT_BOXES,
+        Some(OverlayContent::Build) => &[overlay::BUILD],
+        None => &[],
+    }
+}
+
+fn current_labels(app: &AppHandle) -> &'static [&'static str] {
+    overlay_labels(app.state::<AppState>().status.lock().unwrap().overlay)
+}
+
 fn set_move_mode(app: &AppHandle, enabled: bool) -> tauri::Result<bool> {
     if enabled {
-        let allowed = app
-            .state::<AppState>()
-            .status
-            .lock()
-            .unwrap()
-            .overlay
-            .is_some();
-        overlay::start_moving(app, allowed)
+        overlay::start_moving(app, current_labels(app))
     } else {
         overlay::stop_moving(app)?;
         Ok(false)
@@ -579,27 +627,28 @@ fn set_move_mode(app: &AppHandle, enabled: bool) -> tauri::Result<bool> {
 }
 
 fn toggle_overlay_window(app: &AppHandle) -> tauri::Result<bool> {
-    let Some(overlay) = app.get_webview_window("overlay") else {
-        return Ok(false);
-    };
-    let show = !overlay.is_visible()?
-        && app
-            .state::<AppState>()
-            .status
-            .lock()
-            .unwrap()
-            .overlay
-            .is_some();
+    let any_visible = overlay::ALL.iter().any(|l| {
+        app.get_webview_window(l)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false)
+    });
+    let labels = current_labels(app);
+    let show = !any_visible && !labels.is_empty();
     if show {
-        overlay::keep_on_screen(&overlay)?;
-        overlay.show()?;
-        // Clicks pass through to the game so the overlay never steals input.
-        overlay.set_ignore_cursor_events(true)?;
+        for label in labels {
+            let Some(window) = app.get_webview_window(label) else {
+                continue;
+            };
+            overlay::keep_on_screen(&window)?;
+            window.show()?;
+            // The build card lets clicks pass through to the game, so it never
+            // steals input. Boxes take the mouse only over their own area.
+            window.set_ignore_cursor_events(*label == overlay::BUILD)?;
+        }
+        app.emit("overlay-visibility", true)?;
     } else {
-        overlay::stop_moving(app)?;
-        overlay.hide()?;
+        hide_overlay(app)?;
     }
-    app.emit("overlay-visibility", show)?;
     Ok(show)
 }
 
@@ -633,11 +682,17 @@ fn remember_pick(state: &AppState, status: &LeagueStatus) {
 }
 
 fn hide_overlay(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(overlay) = app.get_webview_window("overlay")
-        && overlay.is_visible()?
-    {
-        overlay::stop_moving(app)?;
-        overlay.hide()?;
+    overlay::stop_moving(app)?;
+    let mut hid = false;
+    for label in overlay::ALL {
+        if let Some(window) = app.get_webview_window(label)
+            && window.is_visible()?
+        {
+            window.hide()?;
+            hid = true;
+        }
+    }
+    if hid {
         app.emit("overlay-visibility", false)?;
     }
     Ok(())
@@ -736,11 +791,24 @@ pub fn run() {
             get_tft_recipes,
             get_tft_tiers,
             get_tft_meta_comps,
+            get_tft_assets,
+            get_tft_item_reference,
+            set_box_minimized,
+            get_box_minimized,
             updater::check_for_update,
             updater::install_update
         ])
         // Closing the main window quits the app, even while the hidden overlay exists.
         .on_window_event(|window, event| {
+            // A TFT box was dragged or resized: remember where it is.
+            if matches!(
+                event,
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+            ) && overlay::is_box(window.label())
+                && let Some(w) = window.app_handle().get_webview_window(window.label())
+            {
+                overlay::box_changed(&w);
+            }
             if window.label() == "main"
                 && matches!(event, tauri::WindowEvent::CloseRequested { .. })
             {
@@ -750,7 +818,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            if let Some(overlay) = app.get_webview_window("overlay") {
+            if let Some(overlay) = app.get_webview_window(overlay::BUILD) {
                 overlay.set_ignore_cursor_events(true)?;
             }
             overlay::restore(app.handle())?;

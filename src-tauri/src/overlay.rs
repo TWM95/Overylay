@@ -1,29 +1,106 @@
-//! Where the overlay sits on screen, and "move mode" for dragging and resizing it.
+//! Where the overlay windows sit on screen, and "move mode".
 //!
-//! Normally the overlay is click-through, so it can't be dragged. Move mode
-//! (Ctrl+Shift+M, or the button in the main window) lets the overlay take the
-//! mouse until you press Done. The position and size are saved when you leave
-//! move mode, in `overlay-layout.json` in the app's config folder.
+//! There are three overlay windows:
+//!
+//! - `overlay`: the League build card. It's click-through, so it can't be
+//!   dragged. Move mode (Ctrl+Shift+M, or the button in the main window) lets
+//!   it take the mouse until you press Done.
+//! - `tft-comps` and `tft-items`: the TFT boxes. Each is its own small window
+//!   that takes the mouse only over its own area, so you can drag it by its
+//!   title bar, resize it from its corner, scroll, hover and click in it, and
+//!   minimize it to a small tab. They're saved as soon as you let go.
+//!
+//! Each window's spot, size (and for boxes, whether it's minimized) is saved in
+//! the app's config folder: `overlay-layout.json` for the build card, and
+//! `overlay-<label>.json` for each box.
 
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     fs,
     path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-const FILE_NAME: &str = "overlay-layout.json";
 const LAYOUT_VERSION: u32 = 1;
 
-/// Default and minimum sizes, in logical pixels (before Windows display scaling).
-const DEFAULT_WIDTH: f64 = 320.0;
-const DEFAULT_HEIGHT: f64 = 480.0;
-const MIN_WIDTH: f64 = 200.0;
-const MIN_HEIGHT: f64 = 120.0;
-/// Default offset from the top-left of the main monitor, in logical pixels.
-const DEFAULT_X: f64 = 24.0;
-const DEFAULT_Y: f64 = 140.0;
+/// The League build card (click-through).
+pub const BUILD: &str = "overlay";
+/// The TFT comps box.
+pub const TFT_COMPS: &str = "tft-comps";
+/// The TFT items box.
+pub const TFT_ITEMS: &str = "tft-items";
+pub const TFT_BOXES: [&str; 2] = [TFT_COMPS, TFT_ITEMS];
+pub const ALL: [&str; 3] = [BUILD, TFT_COMPS, TFT_ITEMS];
+
+pub fn is_box(label: &str) -> bool {
+    TFT_BOXES.contains(&label)
+}
+
+/// Default spot and size, and the smallest size, in logical pixels (before Windows display scaling).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spec {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub min_width: f64,
+    pub min_height: f64,
+    pub minimized: bool,
+}
+
+pub const BUILD_SPEC: Spec = Spec {
+    x: 24.0,
+    y: 140.0,
+    width: 320.0,
+    height: 480.0,
+    min_width: 200.0,
+    min_height: 120.0,
+    minimized: false,
+};
+
+const COMPS_SPEC: Spec = Spec {
+    x: 24.0,
+    y: 140.0,
+    width: 340.0,
+    height: 470.0,
+    min_width: 240.0,
+    min_height: 160.0,
+    minimized: false,
+};
+
+/// The items box starts as a tab next to the comps box, since it's mostly a reference.
+const ITEMS_SPEC: Spec = Spec {
+    x: 376.0,
+    y: 140.0,
+    width: 300.0,
+    height: 330.0,
+    min_width: 220.0,
+    min_height: 160.0,
+    minimized: true,
+};
+
+/// A minimized box is a small tab this size.
+pub const TAB_SPEC: Spec = Spec {
+    width: 132.0,
+    height: 30.0,
+    min_width: 132.0,
+    min_height: 30.0,
+    ..COMPS_SPEC
+};
+
+pub fn spec(label: &str) -> Spec {
+    match label {
+        TFT_COMPS => COMPS_SPEC,
+        TFT_ITEMS => ITEMS_SPEC,
+        _ => BUILD_SPEC,
+    }
+}
 
 /// Whether move mode is on. Shared by the hotkey, the buttons and the watcher.
 pub static MOVE_MODE: AtomicBool = AtomicBool::new(false);
@@ -34,6 +111,7 @@ pub fn moving() -> bool {
 
 /// What's saved on disk. Position in physical pixels (exact on screen),
 /// size in logical pixels (so it looks the same if display scaling changes).
+/// For a minimized box, the size is the size it opens back up to.
 ///
 /// Every field has a default, so older or newer files still load. A file that
 /// doesn't parse is ignored and the default spot is used.
@@ -45,16 +123,18 @@ pub struct Layout {
     pub y: i32,
     pub width: f64,
     pub height: f64,
+    pub minimized: bool,
 }
 
 impl Default for Layout {
     fn default() -> Self {
         Self {
             version: LAYOUT_VERSION,
-            x: DEFAULT_X as i32,
-            y: DEFAULT_Y as i32,
-            width: DEFAULT_WIDTH,
-            height: DEFAULT_HEIGHT,
+            x: BUILD_SPEC.x as i32,
+            y: BUILD_SPEC.y as i32,
+            width: BUILD_SPEC.width,
+            height: BUILD_SPEC.height,
+            minimized: false,
         }
     }
 }
@@ -84,13 +164,13 @@ fn overlap(a: (i64, i64, i64, i64), b: (i64, i64, i64, i64)) -> i64 {
     if w > 0 && h > 0 { w * h } else { 0 }
 }
 
-/// Keeps the overlay fully on a monitor.
+/// Keeps a window fully on a monitor.
 ///
 /// It stays on the monitor that shows most of it. If it isn't on any monitor
-/// (say a second screen was unplugged), it goes back to the default spot on
+/// (say a second screen was unplugged), it goes back to its default spot on
 /// the first monitor, which should be the main one. It's shrunk if it's
-/// bigger than the monitor.
-pub fn fit_on_screen(layout: &Layout, screens: &[Screen]) -> Option<Placement> {
+/// bigger than the monitor. A minimized box is placed as its small tab.
+pub fn fit_on_screen(layout: &Layout, screens: &[Screen], spec: &Spec) -> Option<Placement> {
     let sane = |v: f64, min: f64, default: f64| {
         if v.is_finite() && v > 0.0 {
             v.max(min)
@@ -98,8 +178,14 @@ pub fn fit_on_screen(layout: &Layout, screens: &[Screen]) -> Option<Placement> {
             default
         }
     };
-    let width = sane(layout.width, MIN_WIDTH, DEFAULT_WIDTH);
-    let height = sane(layout.height, MIN_HEIGHT, DEFAULT_HEIGHT);
+    let (width, height) = if layout.minimized {
+        (TAB_SPEC.width, TAB_SPEC.height)
+    } else {
+        (
+            sane(layout.width, spec.min_width, spec.width),
+            sane(layout.height, spec.min_height, spec.height),
+        )
+    };
 
     let best = screens
         .iter()
@@ -121,8 +207,8 @@ pub fn fit_on_screen(layout: &Layout, screens: &[Screen]) -> Option<Placement> {
             let s = screens.first()?;
             (
                 s,
-                s.x as i64 + (DEFAULT_X * s.scale) as i64,
-                s.y as i64 + (DEFAULT_Y * s.scale) as i64,
+                s.x as i64 + (spec.x * s.scale) as i64,
+                s.y as i64 + (spec.y * s.scale) as i64,
             )
         }
     };
@@ -139,17 +225,45 @@ pub fn fit_on_screen(layout: &Layout, screens: &[Screen]) -> Option<Placement> {
     })
 }
 
-fn layout_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join(FILE_NAME))
+/// Each box's layout as it is now, so moves and resizes can be saved, and a
+/// minimized box remembers the size it opens back up to.
+struct Boxes {
+    layouts: HashMap<String, Layout>,
+    /// Bumped on every move or resize, so only the last one in a burst saves.
+    generation: HashMap<String, u64>,
 }
 
-fn load(app: &AppHandle) -> Option<Layout> {
-    let text = fs::read_to_string(layout_path(app)?).ok()?;
+static BOXES: LazyLock<Mutex<Boxes>> = LazyLock::new(|| {
+    Mutex::new(Boxes {
+        layouts: HashMap::new(),
+        generation: HashMap::new(),
+    })
+});
+
+fn file_name(label: &str) -> String {
+    if label == BUILD {
+        "overlay-layout.json".into()
+    } else {
+        format!("overlay-{label}.json")
+    }
+}
+
+fn layout_path(app: &AppHandle, label: &str) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join(file_name(label)))
+}
+
+fn load(app: &AppHandle, label: &str) -> Option<Layout> {
+    let text = fs::read_to_string(layout_path(app, label)?).ok()?;
     serde_json::from_str(&text).ok()
 }
 
-fn save(app: &AppHandle, layout: &Layout) {
-    let Some(path) = layout_path(app) else { return };
+fn save(app: &AppHandle, label: &str, layout: &Layout) {
+    let Some(path) = layout_path(app, label) else {
+        return;
+    };
     let result = (|| -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -190,9 +304,28 @@ fn screens(window: &WebviewWindow) -> Vec<Screen> {
         .collect()
 }
 
-/// The overlay's current spot, as it would be saved.
+/// A window's current spot, as it would be saved. A box keeps its remembered
+/// open size and minimized state; only its spot comes from the window.
 fn current(window: &WebviewWindow) -> tauri::Result<Layout> {
     let pos = window.outer_position()?;
+    let label = window.label();
+    if is_box(label)
+        && let Some(saved) = BOXES.lock().unwrap().layouts.get(label).copied()
+    {
+        let mut layout = Layout {
+            x: pos.x,
+            y: pos.y,
+            ..saved
+        };
+        if !saved.minimized {
+            let size = window
+                .inner_size()?
+                .to_logical::<f64>(window.scale_factor()?);
+            layout.width = size.width;
+            layout.height = size.height;
+        }
+        return Ok(layout);
+    }
     let size = window
         .inner_size()?
         .to_logical::<f64>(window.scale_factor()?);
@@ -202,11 +335,30 @@ fn current(window: &WebviewWindow) -> tauri::Result<Layout> {
         y: pos.y,
         width: size.width,
         height: size.height,
+        minimized: false,
     })
 }
 
+fn set_min_size(window: &WebviewWindow, layout: &Layout) -> tauri::Result<()> {
+    let s = if layout.minimized {
+        TAB_SPEC
+    } else {
+        spec(window.label())
+    };
+    window.set_min_size(Some(tauri::LogicalSize::new(s.min_width, s.min_height)))
+}
+
 fn place(window: &WebviewWindow, layout: &Layout) -> tauri::Result<()> {
-    if let Some(p) = fit_on_screen(layout, &screens(window)) {
+    let label = window.label();
+    if is_box(label) {
+        BOXES
+            .lock()
+            .unwrap()
+            .layouts
+            .insert(label.to_string(), *layout);
+    }
+    set_min_size(window, layout)?;
+    if let Some(p) = fit_on_screen(layout, &screens(window), &spec(label)) {
         // Position first, so the size uses the scaling of the monitor it lands on.
         window.set_position(PhysicalPosition::new(p.x, p.y))?;
         window.set_size(PhysicalSize::new(p.width, p.height))?;
@@ -215,78 +367,172 @@ fn place(window: &WebviewWindow, layout: &Layout) -> tauri::Result<()> {
 }
 
 fn default_layout(window: &WebviewWindow) -> Layout {
+    let s = spec(window.label());
     let (x, y, scale) = match screens(window).first() {
-        Some(s) => (s.x, s.y, s.scale),
+        Some(m) => (m.x, m.y, m.scale),
         None => (0, 0, 1.0),
     };
     Layout {
-        x: x + (DEFAULT_X * scale) as i32,
-        y: y + (DEFAULT_Y * scale) as i32,
-        ..Layout::default()
+        version: LAYOUT_VERSION,
+        x: x + (s.x * scale) as i32,
+        y: y + (s.y * scale) as i32,
+        width: s.width,
+        height: s.height,
+        minimized: s.minimized,
     }
 }
 
-/// At startup: put the overlay where it was last saved, or the default spot.
+/// At startup: put each overlay window where it was last saved, or its default spot.
 pub fn restore(app: &AppHandle) -> tauri::Result<()> {
-    let Some(window) = app.get_webview_window("overlay") else {
-        return Ok(());
-    };
-    window.set_min_size(Some(tauri::LogicalSize::new(MIN_WIDTH, MIN_HEIGHT)))?;
-    let layout = load(app).unwrap_or_else(|| default_layout(&window));
-    place(&window, &layout)
+    for label in ALL {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        let layout = load(app, label).unwrap_or_else(|| default_layout(&window));
+        place(&window, &layout)?;
+        if is_box(label) {
+            // Boxes take the mouse over their own area.
+            window.set_ignore_cursor_events(false)?;
+        }
+    }
+    Ok(())
 }
 
-/// Before showing: pull the overlay back on screen in case monitors changed.
+/// Before showing: pull a window back on screen in case monitors changed.
 pub fn keep_on_screen(window: &WebviewWindow) -> tauri::Result<()> {
     place(window, &current(window)?)
 }
 
-/// Turns move mode on. Returns false if it can't (the overlay is off in League games).
-pub fn start_moving(app: &AppHandle, allowed: bool) -> tauri::Result<bool> {
-    let Some(window) = app.get_webview_window("overlay") else {
-        return Ok(false);
+/// Whether a box is minimized now.
+pub fn is_minimized(label: &str) -> bool {
+    BOXES
+        .lock()
+        .unwrap()
+        .layouts
+        .get(label)
+        .is_some_and(|l| l.minimized)
+}
+
+/// Minimizes a box to a small tab, or opens it back up, and saves it.
+pub fn set_minimized(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    minimized: bool,
+) -> tauri::Result<()> {
+    let label = window.label().to_string();
+    if !is_box(&label) {
+        return Ok(());
+    }
+    let mut layout = current(window)?;
+    if layout.minimized == minimized {
+        return Ok(());
+    }
+    layout.minimized = minimized;
+    place(window, &layout)?;
+    save(app, &label, &layout);
+    app.emit_to(label.as_str(), "box-minimized", minimized)?;
+    Ok(())
+}
+
+/// A box was moved or resized (by dragging it): remember it, and save once
+/// it stops moving.
+pub fn box_changed(window: &WebviewWindow) {
+    let label = window.label().to_string();
+    if !is_box(&label) {
+        return;
+    }
+    let Ok(layout) = current(window) else { return };
+    let generation = {
+        let mut boxes = BOXES.lock().unwrap();
+        boxes.layouts.insert(label.clone(), layout);
+        let g = boxes.generation.entry(label.clone()).or_insert(0);
+        *g += 1;
+        *g
     };
-    if !allowed {
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let latest = {
+            let boxes = BOXES.lock().unwrap();
+            (boxes.generation.get(&label) == Some(&generation))
+                .then(|| boxes.layouts.get(&label).copied())
+                .flatten()
+        };
+        if let Some(layout) = latest {
+            save(&app, &label, &layout);
+        }
+    });
+}
+
+/// Turns move mode on for the given windows (showing them if they're hidden).
+/// Returns false if there's nothing to move (the overlay is off).
+pub fn start_moving(app: &AppHandle, labels: &[&str]) -> tauri::Result<bool> {
+    if labels.is_empty() {
         return Ok(false);
     }
-    if !window.is_visible()? {
-        keep_on_screen(&window)?;
-        window.show()?;
+    let mut shown_now = false;
+    for label in labels {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        if !window.is_visible()? {
+            keep_on_screen(&window)?;
+            window.show()?;
+            shown_now = true;
+        }
+        if *label == BUILD {
+            window.set_resizable(true)?;
+            window.set_ignore_cursor_events(false)?;
+            let _ = window.set_focus();
+        }
+    }
+    if shown_now {
         app.emit("overlay-visibility", true)?;
     }
-    window.set_resizable(true)?;
-    window.set_ignore_cursor_events(false)?;
     MOVE_MODE.store(true, Ordering::SeqCst);
-    let _ = window.set_focus();
     app.emit("overlay-move-mode", true)?;
     Ok(true)
 }
 
-/// Turns move mode off, saves where the overlay is, and makes it click-through again.
+/// Turns move mode off, saves where the windows are, and makes the build card click-through again.
 pub fn stop_moving(app: &AppHandle) -> tauri::Result<()> {
     if !MOVE_MODE.swap(false, Ordering::SeqCst) {
         return Ok(());
     }
-    if let Some(window) = app.get_webview_window("overlay") {
+    for label in ALL {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        if !window.is_visible().unwrap_or(false) {
+            continue;
+        }
         // Pull it back if it was dragged partly off screen, then save.
         let _ = keep_on_screen(&window);
         if let Ok(layout) = current(&window) {
-            save(app, &layout);
+            save(app, label, &layout);
         }
-        window.set_ignore_cursor_events(true)?;
-        window.set_resizable(false)?;
+        if label == BUILD {
+            window.set_ignore_cursor_events(true)?;
+            window.set_resizable(false)?;
+        }
     }
     app.emit("overlay-move-mode", false)?;
     Ok(())
 }
 
-/// Puts the overlay back at the default spot and size, and forgets the saved one.
+/// Puts every overlay window back at its default spot and size, and forgets the saved ones.
 pub fn reset(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(path) = layout_path(app) {
-        let _ = fs::remove_file(path);
-    }
-    if let Some(window) = app.get_webview_window("overlay") {
-        place(&window, &default_layout(&window))?;
+    for label in ALL {
+        if let Some(path) = layout_path(app, label) {
+            let _ = fs::remove_file(path);
+        }
+        if let Some(window) = app.get_webview_window(label) {
+            let layout = default_layout(&window);
+            place(&window, &layout)?;
+            if is_box(label) {
+                app.emit_to(label, "box-minimized", layout.minimized)?;
+            }
+        }
     }
     Ok(())
 }
@@ -310,6 +556,14 @@ mod tests {
         scale: 1.5,
     };
 
+    const RIGHT_ONLY: Screen = Screen {
+        x: 0,
+        y: 0,
+        width: 2560,
+        height: 1400,
+        scale: 1.5,
+    };
+
     fn at(x: i32, y: i32, width: f64, height: f64) -> Layout {
         Layout {
             x,
@@ -322,7 +576,7 @@ mod tests {
 
     #[test]
     fn keeps_a_spot_that_fits() {
-        let p = fit_on_screen(&at(100, 200, 320.0, 480.0), &[MAIN]).unwrap();
+        let p = fit_on_screen(&at(100, 200, 320.0, 480.0), &[MAIN], &BUILD_SPEC).unwrap();
         assert_eq!(
             p,
             Placement {
@@ -336,7 +590,7 @@ mod tests {
 
     #[test]
     fn pulls_a_half_off_screen_overlay_back() {
-        let p = fit_on_screen(&at(1800, 900, 320.0, 480.0), &[MAIN]).unwrap();
+        let p = fit_on_screen(&at(1800, 900, 320.0, 480.0), &[MAIN], &BUILD_SPEC).unwrap();
         assert_eq!(
             p,
             Placement {
@@ -351,7 +605,7 @@ mod tests {
     #[test]
     fn moves_back_to_main_monitor_when_its_screen_is_gone() {
         // Saved on the right-hand monitor, which is now unplugged.
-        let p = fit_on_screen(&at(2500, 300, 320.0, 480.0), &[MAIN]).unwrap();
+        let p = fit_on_screen(&at(2500, 300, 320.0, 480.0), &[MAIN], &BUILD_SPEC).unwrap();
         assert_eq!(
             p,
             Placement {
@@ -365,7 +619,7 @@ mod tests {
 
     #[test]
     fn uses_the_scaling_of_its_monitor() {
-        let p = fit_on_screen(&at(2000, 100, 320.0, 480.0), &[MAIN, RIGHT]).unwrap();
+        let p = fit_on_screen(&at(2000, 100, 320.0, 480.0), &[MAIN, RIGHT], &BUILD_SPEC).unwrap();
         assert_eq!(
             p,
             Placement {
@@ -386,7 +640,7 @@ mod tests {
             height: 600,
             scale: 1.0,
         };
-        let p = fit_on_screen(&at(0, 0, 1000.0, 900.0), &[small]).unwrap();
+        let p = fit_on_screen(&at(0, 0, 1000.0, 900.0), &[small], &BUILD_SPEC).unwrap();
         assert_eq!(
             p,
             Placement {
@@ -400,13 +654,13 @@ mod tests {
 
     #[test]
     fn bad_sizes_fall_back_to_defaults_or_minimums() {
-        let p = fit_on_screen(&at(0, 0, f64::NAN, 10.0), &[MAIN]).unwrap();
+        let p = fit_on_screen(&at(0, 0, f64::NAN, 10.0), &[MAIN], &BUILD_SPEC).unwrap();
         assert_eq!((p.width, p.height), (320, 120));
     }
 
     #[test]
     fn no_monitors_means_no_change() {
-        assert_eq!(fit_on_screen(&Layout::default(), &[]), None);
+        assert_eq!(fit_on_screen(&Layout::default(), &[], &BUILD_SPEC), None);
     }
 
     #[test]
@@ -419,5 +673,30 @@ mod tests {
         .unwrap();
         assert_eq!((l.x, l.y, l.width, l.height), (1, 2, 400.0, 300.0));
         assert!(serde_json::from_str::<Layout>("not json").is_err());
+        assert!(!l.minimized);
+    }
+
+    #[test]
+    fn a_minimized_box_is_a_small_tab_that_remembers_its_size() {
+        let l = Layout {
+            minimized: true,
+            ..at(500, 300, 340.0, 470.0)
+        };
+        let p = fit_on_screen(&l, &[RIGHT_ONLY], &spec(TFT_COMPS)).unwrap();
+        // Tab size at 150% scaling.
+        assert_eq!((p.width, p.height), (198, 45));
+        assert_eq!((p.x, p.y), (500, 300));
+        // The saved open size is untouched.
+        assert_eq!((l.width, l.height), (340.0, 470.0));
+    }
+
+    #[test]
+    fn boxes_have_their_own_defaults() {
+        // A box lost off screen goes back to its own default spot.
+        let p = fit_on_screen(&at(9000, 9000, 300.0, 330.0), &[MAIN], &spec(TFT_ITEMS)).unwrap();
+        assert_eq!((p.x, p.y), (376, 140));
+        assert!(spec(TFT_ITEMS).minimized);
+        assert!(!spec(TFT_COMPS).minimized);
+        assert!(is_box(TFT_COMPS) && is_box(TFT_ITEMS) && !is_box(BUILD));
     }
 }
