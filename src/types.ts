@@ -356,3 +356,13 @@ export interface MatchHistory {
 }
 
 export type PostGame = ({ kind: "league" } & LeagueGame) | ({ kind: "tft" } & TftGame);
+
+/** An ARAM: Mayhem augment, from the game's own data. */
+export interface MayhemAugment {
+  /** The game's id, as match history uses it. */
+  id: number;
+  name: string;
+  rarity: "silver" | "gold" | "prismatic";
+  /** Picture link, or empty. */
+  icon: string;
+}

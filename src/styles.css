@@ -321,6 +321,7 @@ main.content { flex: 1; min-height: 0; }
 .tier-A { background: #ffbf7f; }
 .tier-B { background: #ffdf7f; }
 .tier-C { background: #bfbfbf; }
+.tier-D { background: #9fb4d9; }
 .tier-items { display: flex; flex-wrap: wrap; gap: 8px; }
 .tier-item { display: flex; flex-direction: column; align-items: center; width: 68px; text-align: center; gap: 2px; }
 .tier-name { font-size: 11px; line-height: 1.2; }
@@ -333,6 +334,18 @@ main.content { flex: 1; min-height: 0; }
 .augment-list { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 24px; }
 .augment-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid #232733; break-inside: avoid; font-size: 13px; }
 .augment-desc { white-space: pre-line; }
+
+/* Your own augment letters (main window) */
+.aug-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.aug-tools .sub-tabs { margin: 0; }
+.aug-rows { list-style: none; margin: 0; padding: 0; }
+.aug-rows li { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #232733; font-size: 13px; }
+.aug-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aug-pic { border-radius: 4px; flex: none; }
+.letter-picker { display: flex; gap: 3px; flex: none; }
+.letter-picker .letter { width: 26px; height: 26px; padding: 0; font-weight: 700; font-size: 12px; color: var(--muted); }
+.letter-picker .letter.active { color: #10121a; border-color: transparent; }
+.link-button { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font-size: inherit; text-decoration: underline; }
 
 /* TFT meta comps tab */
 .meta-page { display: flex; flex-direction: column; gap: 12px; }
@@ -437,6 +450,19 @@ button.active-filter { border-color: var(--accent); color: var(--accent); }
 .tip-hint { margin-top: 3px; font-size: 10px; color: rgba(231, 233, 238, 0.45); }
 .tip-recipe { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; color: var(--muted); }
 .tip-desc { margin: 2px 0 0; white-space: pre-line; color: #c9cdd6; }
+
+/* Augments box */
+.aug-box-tools { display: flex; gap: 6px; justify-content: space-between; margin: 2px 0 6px; }
+.aug-box-tools .seg { display: flex; gap: 2px; }
+.aug-box-tools button { padding: 2px 7px; font-size: 11px; background: transparent; }
+.aug-box-tools button.active { background: var(--panel-2); border-color: var(--accent); }
+.aug-box-list { list-style: none; margin: 0; padding: 0; }
+.aug-box-list li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.mini-badge {
+  flex: none; width: 18px; height: 18px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 11px; color: #10121a;
+}
+.mini-badge.none { background: transparent; color: var(--muted); }
 
 /* Comps box */
 .stage-tabs { display: flex; gap: 3px; margin: 2px 0 6px; }

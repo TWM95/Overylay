@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import AugmentTierEditor from "./AugmentTierEditor";
 import { ItemIcon } from "./RecipeCard";
 import { fetchTiers } from "./recipes";
-import type { TftAugment, TftItem, TftItemTier, TftRecipes, TftTiers as Tiers } from "./types";
+import type { TftItem, TftItemTier, TftRecipes, TftTiers as Tiers } from "./types";
 import { Glyph, Loading } from "./ui";
 
 const CATEGORIES: { key: string; label: string }[] = [
@@ -11,11 +12,6 @@ const CATEGORIES: { key: string; label: string }[] = [
   { key: "support", label: "Support" },
 ];
 const TIERS: TftItemTier["tier"][] = ["S", "A", "B", "C"];
-const RARITIES: { key: TftAugment["rarity"]; label: string }[] = [
-  { key: "prismatic", label: "Prismatic" },
-  { key: "gold", label: "Gold" },
-  { key: "silver", label: "Silver" },
-];
 
 /** "Hand Of Justice" and "Hand of Justice" are the same item. */
 function nameKey(name: string): string {
@@ -33,7 +29,6 @@ export default function TftTiers({ view, recipes }: { view: "items" | "augments"
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState("core");
-  const [search, setSearch] = useState("");
 
   function load(refresh: boolean) {
     setLoading(true);
@@ -55,10 +50,6 @@ export default function TftTiers({ view, recipes }: { view: "items" | "augments"
 
   const items = (data?.items ?? []).filter((i) => i.category === category);
   const categories = CATEGORIES.filter((c) => data?.items.some((i) => i.category === c.key));
-  const q = search.trim().toLowerCase();
-  const augments = (data?.augments ?? []).filter(
-    (a) => !q || a.name.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q),
-  );
 
   return (
     <>
@@ -72,7 +63,7 @@ export default function TftTiers({ view, recipes }: { view: "items" | "augments"
         <p className="muted small" style={{ margin: 0 }}>
           {view === "items"
             ? "From OP.GG's ranked games. Items are ranked by the average placement of the champions holding them: S is the best 15% of each kind, then A, B and C. Staples that go on almost every carry can land lower because they're in so many games."
-            : "Every augment in the current set, from OP.GG. Search by name or by what it does."}
+            : "Every augment in the current set, from OP.GG. Give the ones you like your own S to D letter: they show in the Augments box in game (Ctrl+Shift+O). The letters are yours alone, not stats."}
           {data?.patch ? ` Patch ${data.patch}.` : ""}
           {data?.checkedAt ? ` Last checked ${checkedText(data.checkedAt)}.` : ""}
         </p>
@@ -124,35 +115,13 @@ export default function TftTiers({ view, recipes }: { view: "items" | "augments"
             The number under each item is its average placement (lower is better). Hover an item for more.
           </p>
         </div>
+      ) : data.augments.length === 0 ? (
+        <p className="muted">OP.GG didn't send the augment list this time.</p>
       ) : (
-        <div className="recipe-card tier-card">
-          <input
-            className="tier-search"
-            placeholder="Search augments"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {data.augments.length === 0 && <p className="muted">OP.GG didn't send the augment list this time.</p>}
-          {RARITIES.map((r) => {
-            const list = augments.filter((a) => a.rarity === r.key);
-            if (!list.length) return null;
-            return (
-              <section key={r.key}>
-                <h4 className={`rarity rarity-${r.key}`}>
-                  {r.label} <span className="muted small">({list.length})</span>
-                </h4>
-                <ul className="augment-list">
-                  {list.map((a) => (
-                    <li key={a.apiName}>
-                      <strong>{a.name}</strong>
-                      <span className="muted small augment-desc">{a.desc}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
+        <AugmentTierEditor
+          game="tft"
+          augments={data.augments.map((a) => ({ id: a.apiName, name: a.name, rarity: a.rarity, desc: a.desc }))}
+        />
       )}
     </>
   );

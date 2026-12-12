@@ -19,6 +19,7 @@ export function describeStatus(s: LeagueStatus | null): string {
   if (!s.clientRunning) return "League client not running";
   if (s.error) return s.error;
   const phase = s.phase ? (PHASES[s.phase] ?? s.phase) : "Connected";
-  const mode = s.gameMode === "TFT" ? "TFT" : s.gameMode === "CLASSIC" ? "League" : s.gameMode;
+  const names: Record<string, string> = { TFT: "TFT", CLASSIC: "League", KIWI: "ARAM: Mayhem", CHERRY: "Arena" };
+  const mode = s.gameMode ? (names[s.gameMode] ?? s.gameMode) : s.gameMode;
   return mode ? `${phase} · ${mode}` : phase;
 }

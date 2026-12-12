@@ -33,6 +33,7 @@ fn main() {
             "get_tft_meta_comps",
             "get_tft_assets",
             "get_tft_item_reference",
+            "get_mayhem_augments",
             "set_box_minimized",
             "get_box_minimized",
             "check_for_update",

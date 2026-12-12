@@ -1,11 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "overlay-window",
-  "description": "Overlay windows (the League build card and the TFT boxes): listen for events, read the client status, get the League build card and your bought items during a League game (read-only), read TFT meta comps, unit and item details and pictures, and the item recipes. They can drag and resize themselves, a TFT box can minimize itself, and they can tell the main window when you pin a comp in game. In move mode they can leave move mode and reset their positions. They cannot call any other app command.",
+  "description": "Overlay windows (the League build card and the TFT boxes): listen for events, read the client status, get the League build card and your bought items during a League game (read-only), read TFT meta comps, unit and item details and pictures, and the item recipes, and the TFT and Mayhem augment lists (for your own tier letters). They can drag and resize themselves, a TFT box can minimize itself, and they can tell the main window when you pin a comp in game. In move mode they can leave move mode and reset their positions. They cannot call any other app command.",
   "windows": [
     "overlay",
     "tft-comps",
-    "tft-items"
+    "tft-items",
+    "tft-augments",
+    "mayhem-augments"
   ],
   "permissions": [
     "core:event:allow-listen",
@@ -24,6 +26,8 @@
     "allow-get-tft-meta-comps",
     "allow-get-tft-assets",
     "allow-get-tft-item-reference",
+    "allow-get-tft-tiers",
+    "allow-get-mayhem-augments",
     "allow-set-box-minimized",
     "allow-get-box-minimized"
   ]
