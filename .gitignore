@@ -26,3 +26,6 @@ dist-ssr
 # Local secrets and pinned cert (downloaded per machine)
 .env
 src-tauri/certs/*.pem
+
+# Saved match JSON from scripts/probe-augments.mjs (your own games)
+augment-probe/
