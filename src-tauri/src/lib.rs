@@ -1,6 +1,3 @@
-// Prototype for our own augment tier lists; see the module docs. Public so the
-// `augment_tiers` example can run it on saved match JSON.
-pub mod augment_stats;
 mod champ;
 mod history;
 mod images;
