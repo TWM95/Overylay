@@ -85,6 +85,13 @@ pub fn mirror_url(client_path: &str) -> Option<String> {
     ))
 }
 
+/// Only the client's own game-data pictures. Links arrive still percent-encoded,
+/// and `%2e%2e` would turn back into `..` on the way to the client, so any `%`
+/// or backslash is refused outright (client asset paths never contain them).
+fn allowed(path: &str) -> bool {
+    !path.contains('%') && !path.contains('\\') && champ::is_allowed_asset(path)
+}
+
 impl ImageStore {
     pub fn new(mirror: reqwest::Client) -> Self {
         Self {
@@ -130,7 +137,7 @@ impl ImageStore {
     /// Downloads a picture if it isn't in memory yet: from the client, and if
     /// that fails and `mirror` is on, from Community Dragon.
     async fn load(&self, lcu: Option<&Lcu<'_>>, path: &str, mirror: bool) -> Option<Image> {
-        if !champ::is_allowed_asset(path) {
+        if !allowed(path) {
             return None;
         }
         if let Some(image) = self.cached(path) {
@@ -238,6 +245,35 @@ mod tests {
         );
         assert_eq!(mirror_url("/lol-game-data/assets/../x.png"), None);
         assert_eq!(mirror_url("/other/x.png"), None);
+    }
+
+    #[test]
+    fn refuses_encoded_or_outside_paths() {
+        assert!(allowed("/lol-game-data/assets/ASSETS/x.png"));
+        assert!(!allowed(
+            "/lol-game-data/assets/%2e%2e/%2e%2e/lol-summoner/v1/current-summoner"
+        ));
+        assert!(!allowed("/lol-game-data/assets/..\\x.png"));
+        assert!(!allowed("/lol-game-data/assets\\x.png"));
+        assert!(!allowed("/lol-summoner/v1/current-summoner"));
+    }
+
+    #[tokio::test]
+    async fn serves_404_for_encoded_dot_dot() {
+        let store = ImageStore::new(reqwest::Client::new());
+        let lcu_http = crate::league::http_client().unwrap();
+        let creds = Credentials {
+            port: 1,
+            password: "x".into(),
+        };
+        let request = Request::builder()
+            .uri(url(
+                "/lol-game-data/assets/%2e%2e/%2e%2e/lol-summoner/v1/current-summoner",
+            ))
+            .body(Vec::new())
+            .unwrap();
+        let response = store.serve(&lcu_http, Some(creds), &request).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     #[test]
