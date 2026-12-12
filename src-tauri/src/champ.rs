@@ -292,12 +292,16 @@ pub async fn item_icons(lcu: &Lcu<'_>) -> Result<HashMap<i64, (String, String)>,
 }
 
 /// Only the client's own game-data images may be fetched, nothing else.
+///
+/// `%` and backslashes are refused too: the URL parser turns `%2e%2e` into `..`
+/// and a backslash into `/`, which would let a path climb out of
+/// `/lol-game-data/assets/` to another client endpoint.
 pub fn is_allowed_asset(path: &str) -> bool {
     path.starts_with("/lol-game-data/assets/")
-        && !path.contains("..")
-        && !path.contains('?')
-        && !path.contains('#')
         && path.is_ascii()
+        && !path.contains(['?', '#', '%', '\\'])
+        && !path.split('/').any(|seg| seg == "." || seg == "..")
+        && !path.contains("..")
 }
 
 /// The rune page the UI asks us to import.
@@ -514,6 +518,15 @@ mod tests {
             "/lol-game-data/assets/../../lol-perks/v1/pages"
         ));
         assert!(!is_allowed_asset("https://example.com/x.png"));
+        assert!(!is_allowed_asset(
+            "/lol-game-data/assets/%2e%2e/%2E%2e/lol-summoner/v1/current-summoner"
+        ));
+        assert!(!is_allowed_asset("/lol-game-data/assets/.%2e/x.png"));
+        assert!(!is_allowed_asset("/lol-game-data/assets/a\\..\\x.png"));
+        assert!(!is_allowed_asset("/lol-game-data/assets/./v1/x.png"));
+        assert!(is_allowed_asset(
+            "/lol-game-data/assets/ASSETS/Items/Icons2D/1001_Class_T1_BootsofSpeed.png"
+        ));
     }
 
     #[test]
