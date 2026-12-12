@@ -7,6 +7,7 @@ mod images;
 mod ingame;
 mod item_sets;
 mod league;
+mod mayhem_augments;
 mod opgg;
 mod opgg_tft;
 mod overlay;
@@ -45,6 +46,19 @@ mod tests {
     }
 
     #[test]
+    fn mayhem_games_add_the_augment_box() {
+        let mut s = in_phase("KIWI", "InProgress");
+        s.overlay = overlay_content(&s);
+        assert_eq!(overlay_labels(&s), &overlay::MAYHEM_WINDOWS);
+        let mut s = in_phase("ARAM", "InProgress");
+        s.overlay = overlay_content(&s);
+        assert_eq!(overlay_labels(&s), &[overlay::BUILD]);
+        let mut s = with_mode(Some("TFT"));
+        s.overlay = overlay_content(&s);
+        assert_eq!(overlay_labels(&s), &overlay::TFT_BOXES);
+    }
+
+    #[test]
     fn build_only_once_a_league_game_starts() {
         use OverlayContent::*;
         assert_eq!(overlay_content(&with_mode(Some("CLASSIC"))), None);
@@ -72,6 +86,7 @@ use images::ImageStore;
 use ingame::{BuildCard, RememberedPick};
 use item_sets::{ItemSetInput, ItemSetResult};
 use league::{Credentials, Lcu, LeagueStatus, OverlayContent};
+use mayhem_augments::{MayhemAugment, MayhemAugmentsClient};
 use opgg::{ItemBuild, OpggClient};
 use opgg_tft::{TftTiers, TftTiersClient};
 use std::{collections::HashMap, sync::Mutex, time::Duration};
@@ -94,6 +109,7 @@ struct AppState {
     tft_tiers: TftTiersClient,
     tft_meta: TftMetaClient,
     tft_assets: TftAssetsClient,
+    mayhem_augments: MayhemAugmentsClient,
     /// Your champion from champ select, kept in memory until the game is over.
     last_pick: Mutex<Option<RememberedPick>>,
     /// The last build card, so showing the overlay again doesn't refetch it.
@@ -125,7 +141,8 @@ impl AppState {
             tft_items: TftItemsClient::new().expect("TLS setup for Community Dragon"),
             tft_tiers: TftTiersClient::new(),
             tft_meta: TftMetaClient::new(),
-            tft_assets: TftAssetsClient::new(cdragon),
+            tft_assets: TftAssetsClient::new(cdragon.clone()),
+            mayhem_augments: MayhemAugmentsClient::new(cdragon),
             last_pick: Mutex::default(),
             card: Mutex::default(),
             post_game: Mutex::default(),
@@ -549,6 +566,17 @@ async fn get_tft_item_reference(state: State<'_, AppState>) -> Result<ItemRefere
         .await
 }
 
+/// Every ARAM: Mayhem augment (name, rarity, picture), for your own tier letters.
+#[tauri::command]
+async fn get_mayhem_augments(state: State<'_, AppState>) -> Result<Vec<MayhemAugment>, String> {
+    let creds = state.creds.lock().unwrap().clone();
+    let lcu = creds.as_ref().map(|creds| Lcu {
+        http: &state.lcu_http,
+        creds,
+    });
+    state.mayhem_augments.augments(lcu.as_ref()).await
+}
+
 /// Minimizes the box that asks to a small tab, or opens it back up.
 /// A box can only change itself.
 #[tauri::command]
@@ -586,17 +614,21 @@ fn reset_overlay_layout(app: AppHandle) -> Result<(), String> {
     overlay::reset(&app).map_err(|e| e.to_string())
 }
 
-/// The overlay windows that go with what the overlay shows now.
-fn overlay_labels(content: Option<OverlayContent>) -> &'static [&'static str] {
-    match content {
+/// The overlay windows that go with what the overlay shows now. ARAM: Mayhem
+/// games add the augment box next to the build card.
+fn overlay_labels(status: &LeagueStatus) -> &'static [&'static str] {
+    match status.overlay {
         Some(OverlayContent::Comps) => &overlay::TFT_BOXES,
+        Some(OverlayContent::Build) if status.game_mode.as_deref() == Some("KIWI") => {
+            &overlay::MAYHEM_WINDOWS
+        }
         Some(OverlayContent::Build) => &[overlay::BUILD],
         None => &[],
     }
 }
 
 fn current_labels(app: &AppHandle) -> &'static [&'static str] {
-    overlay_labels(app.state::<AppState>().status.lock().unwrap().overlay)
+    overlay_labels(&app.state::<AppState>().status.lock().unwrap())
 }
 
 fn set_move_mode(app: &AppHandle, enabled: bool) -> tauri::Result<bool> {
@@ -722,7 +754,7 @@ fn start_league_watcher(app: AppHandle) {
                 // and build, so it never pops up with something unexpected.
                 if content_changed {
                     let _ = hide_overlay(&app);
-                    overlay::close_others(&app, overlay_labels(status.overlay));
+                    overlay::close_others(&app, overlay_labels(&status));
                 }
                 let _ = app.emit("league-status", status);
             }
@@ -791,6 +823,7 @@ pub fn run() {
             get_tft_meta_comps,
             get_tft_assets,
             get_tft_item_reference,
+            get_mayhem_augments,
             set_box_minimized,
             get_box_minimized,
             updater::check_for_update,

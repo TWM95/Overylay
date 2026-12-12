@@ -391,6 +391,27 @@ fn item_info(opgg: &OpggItems, item: &OpggItem) -> ItemInfo {
     }
 }
 
+/// One of the game-data files (like `tftitems.json`) from Community Dragon's
+/// copy of the client, or `None` if it can't be read.
+pub async fn cdragon_json(http: &reqwest::Client, file: &str) -> Option<Value> {
+    let mut resp = http
+        .get(format!("{CDRAGON_DATA}{file}"))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await.ok()? {
+        if body.len() + chunk.len() > MAX_DATA_BYTES {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).ok()
+}
+
 /// A connection to Community Dragon only.
 pub fn cdragon_client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
@@ -445,23 +466,7 @@ impl TftAssetsClient {
     }
 
     async fn mirror_json(&self, file: &str) -> Option<Value> {
-        let mut resp = self
-            .http
-            .get(format!("{CDRAGON_DATA}{file}"))
-            .send()
-            .await
-            .ok()?;
-        if !resp.status().is_success() {
-            return None;
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = resp.chunk().await.ok()? {
-            if body.len() + chunk.len() > MAX_DATA_BYTES {
-                return None;
-            }
-            body.extend_from_slice(&chunk);
-        }
-        serde_json::from_slice(&body).ok()
+        cdragon_json(&self.http, file).await
     }
 
     /// The game's unit and item lists, from the client when it's running.

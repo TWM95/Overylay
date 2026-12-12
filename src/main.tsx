@@ -10,6 +10,8 @@ const views: Record<string, React.LazyExoticComponent<() => React.ReactElement>>
   overlay: lazy(() => import("./Overlay")),
   "tft-comps": lazy(() => import("./boxes/CompsBox")),
   "tft-items": lazy(() => import("./boxes/ItemsBox")),
+  "tft-augments": lazy(() => import("./boxes/TftAugmentsBox")),
+  "mayhem-augments": lazy(() => import("./boxes/MayhemAugmentsBox")),
 };
 const isOverlay = label in views;
 const View = views[label] ?? lazy(() => import("./MainApp"));

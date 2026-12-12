@@ -7,6 +7,7 @@ import CompCard from "./CompCard";
 import CompEditor from "./CompEditor";
 import MetaComps from "./MetaComps";
 import MatchHistory from "./MatchHistory";
+import MayhemAugments from "./MayhemAugments";
 import { ImportComp, ShareButton } from "./ShareComp";
 import { loadComps, loadPinnedId, newCompId, saveComps, savePinnedId } from "./comps";
 import { describeStatus } from "./status";
@@ -15,7 +16,7 @@ import UpdateBanner from "./UpdateBanner";
 import type { Comp, LeagueStatus, PostGame } from "./types";
 import { EmptyState, Glyph, type IconName } from "./ui";
 
-type Tab = "tft" | "meta" | "items" | "league" | "history";
+type Tab = "tft" | "meta" | "items" | "league" | "mayhem" | "history";
 
 const GROUPS = ["Teamfight Tactics", "League of Legends", "Both games"] as const;
 
@@ -39,7 +40,7 @@ const PAGES: { id: Tab; label: string; icon: IconName; group: (typeof GROUPS)[nu
     label: "Items & augments",
     icon: "items",
     group: "Teamfight Tactics",
-    blurb: "Item recipes, the item tier list and every augment in the current set.",
+    blurb: "Item recipes, the item tier list, and every augment with your own tier letters.",
   },
   {
     id: "league",
@@ -47,6 +48,13 @@ const PAGES: { id: Tab; label: string; icon: IconName; group: (typeof GROUPS)[nu
     icon: "champ",
     group: "League of Legends",
     blurb: "Runes, spells and a popular build for the champion you lock in.",
+  },
+  {
+    id: "mayhem",
+    label: "Mayhem augments",
+    icon: "augments",
+    group: "League of Legends",
+    blurb: "Every ARAM: Mayhem augment, with your own tier letters for the in-game box.",
   },
   {
     id: "history",
@@ -272,6 +280,10 @@ export default function MainApp() {
                 invoke("dismiss_post_game").catch(() => {});
               }}
             />
+          </main>
+        ) : tab === "mayhem" ? (
+          <main className="content">
+            <MayhemAugments />
           </main>
         ) : tab === "league" ? (
           <main className="content">

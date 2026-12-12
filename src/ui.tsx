@@ -27,6 +27,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
     </>
   ),
+  augments: (
+    <>
+      <path d="M12 2 21 7v10l-9 5-9-5V7l9-5Z" />
+      <path d="m12 7 1.5 3.2 3.5.4-2.6 2.4.7 3.5L12 14.8 8.9 16.5l.7-3.5L7 10.6l3.5-.4L12 7Z" />
+    </>
+  ),
   history: (
     <>
       <circle cx="12" cy="12" r="9" />

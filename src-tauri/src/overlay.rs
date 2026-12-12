@@ -1,11 +1,12 @@
 //! Where the overlay windows sit on screen, and "move mode".
 //!
-//! There are three overlay windows:
+//! The overlay windows:
 //!
 //! - `overlay`: the League build card. It's click-through, so it can't be
 //!   dragged. Move mode (Ctrl+Shift+M, or the button in the main window) lets
 //!   it take the mouse until you press Done.
-//! - `tft-comps` and `tft-items`: the TFT boxes. Each is its own small window
+//! - `tft-comps`, `tft-items` and `tft-augments`: the TFT boxes, and
+//!   `mayhem-augments`, the one box in ARAM: Mayhem games. Each is its own small window
 //!   that takes the mouse only over its own area, so you can drag it by its
 //!   title bar, resize it from its corner, scroll, hover and click in it, and
 //!   minimize it to a small tab. They're saved as soon as you let go.
@@ -37,11 +38,17 @@ pub const BUILD: &str = "overlay";
 pub const TFT_COMPS: &str = "tft-comps";
 /// The TFT items box.
 pub const TFT_ITEMS: &str = "tft-items";
-pub const TFT_BOXES: [&str; 2] = [TFT_COMPS, TFT_ITEMS];
-pub const ALL: [&str; 3] = [BUILD, TFT_COMPS, TFT_ITEMS];
+/// The TFT augment tier box (your own letters).
+pub const TFT_AUGMENTS: &str = "tft-augments";
+pub const TFT_BOXES: [&str; 3] = [TFT_COMPS, TFT_ITEMS, TFT_AUGMENTS];
+/// The Mayhem augment tier box (your own letters), next to the build card.
+pub const MAYHEM_AUGMENTS: &str = "mayhem-augments";
+/// What shows in an ARAM: Mayhem game.
+pub const MAYHEM_WINDOWS: [&str; 2] = [BUILD, MAYHEM_AUGMENTS];
+pub const ALL: [&str; 5] = [BUILD, TFT_COMPS, TFT_ITEMS, TFT_AUGMENTS, MAYHEM_AUGMENTS];
 
 pub fn is_box(label: &str) -> bool {
-    TFT_BOXES.contains(&label)
+    TFT_BOXES.contains(&label) || label == MAYHEM_AUGMENTS
 }
 
 /// Default spot and size, and the smallest size, in logical pixels (before Windows display scaling).
@@ -87,6 +94,24 @@ const ITEMS_SPEC: Spec = Spec {
     minimized: true,
 };
 
+/// The augment boxes start as a tab, since you open them when you need them.
+/// The TFT one sits next to the items tab.
+const TFT_AUGMENTS_SPEC: Spec = Spec {
+    x: 516.0,
+    y: 140.0,
+    width: 300.0,
+    height: 420.0,
+    min_width: 220.0,
+    min_height: 160.0,
+    minimized: true,
+};
+
+/// The Mayhem one sits next to the build card.
+const MAYHEM_AUGMENTS_SPEC: Spec = Spec {
+    x: 356.0,
+    ..TFT_AUGMENTS_SPEC
+};
+
 /// A minimized box is a small tab this size.
 pub const TAB_SPEC: Spec = Spec {
     width: 132.0,
@@ -100,6 +125,8 @@ pub fn spec(label: &str) -> Spec {
     match label {
         TFT_COMPS => COMPS_SPEC,
         TFT_ITEMS => ITEMS_SPEC,
+        TFT_AUGMENTS => TFT_AUGMENTS_SPEC,
+        MAYHEM_AUGMENTS => MAYHEM_AUGMENTS_SPEC,
         _ => BUILD_SPEC,
     }
 }
@@ -693,5 +720,7 @@ mod tests {
         assert!(spec(TFT_ITEMS).minimized);
         assert!(!spec(TFT_COMPS).minimized);
         assert!(is_box(TFT_COMPS) && is_box(TFT_ITEMS) && !is_box(BUILD));
+        assert!(is_box(TFT_AUGMENTS) && is_box(MAYHEM_AUGMENTS));
+        assert!(spec(TFT_AUGMENTS).minimized && spec(MAYHEM_AUGMENTS).minimized);
     }
 }
