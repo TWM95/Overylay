@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { loadAutoImportItems, loadOnline, saveAutoImportItems, saveOnline } from "./settings";
+import {
+  loadAutoImportItems,
+  loadAutoImportRunes,
+  loadOnline,
+  saveAutoImportItems,
+  saveAutoImportRunes,
+  saveOnline,
+} from "./settings";
 import type { ChampRunes, ImportResult, ItemBuild, ItemSet, ItemSetResult, LeagueStatus, RunePage } from "./types";
 import { EmptyState, Loading } from "./ui";
 
@@ -72,6 +79,9 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
   const [itemsMsg, setItemsMsg] = useState<string | null>(null);
   /** The build that was last auto-imported, so it only happens once per lock-in. */
   const autoImported = useRef<string | null>(null);
+  const [autoRunes, setAutoRunes] = useState(loadAutoImportRunes);
+  /** The rune page that was last auto-imported, so it only happens once per lock-in. */
+  const autoImportedRunes = useRef<string | null>(null);
 
   // Riot's recommended runes for the locked champion.
   useEffect(() => {
@@ -133,6 +143,12 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
     saveAutoImportItems(next);
   }
 
+  function toggleAutoRunes() {
+    const next = !autoRunes;
+    setAutoRunes(next);
+    saveAutoImportRunes(next);
+  }
+
   async function importItems(auto: boolean) {
     if (!items || !runes) return;
     setImportingItems(true);
@@ -168,7 +184,7 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
     void importItems(true);
   }, [autoItems, items, runes, championId, position, gameMode, mapId]);
 
-  async function importPage(replaceCurrent: boolean) {
+  async function importPage(replaceCurrent: boolean, auto = false) {
     if (!page || !runes) return;
     setImporting(true);
     setImportMsg(null);
@@ -186,7 +202,8 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
         setConfirmReplace(result.replaceName);
       } else {
         setConfirmReplace(null);
-        setImportMsg(`Done. "${result.pageName}" is now your rune page.`);
+        const how = auto ? "Imported automatically" : "Done";
+        setImportMsg(`${how}. "${result.pageName}" is now your rune page.`);
       }
     } catch (e) {
       setImportMsg(`Couldn't import: ${String(e)}`);
@@ -194,6 +211,16 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
       setImporting(false);
     }
   }
+
+  // Import the first recommended rune page by itself once the runes load after you lock in.
+  // It never replaces one of your own pages: if that would be needed, it asks instead.
+  useEffect(() => {
+    if (!autoRunes || !page || !runes || runes.champion.id !== championId || pageIndex !== 0) return;
+    const key = `${championId}|${position}|${mapId}`;
+    if (autoImportedRunes.current === key) return;
+    autoImportedRunes.current = key;
+    void importPage(false, true);
+  }, [autoRunes, page, runes, championId, position, mapId, pageIndex]);
 
   if (!status?.clientRunning) {
     return (
@@ -292,6 +319,10 @@ export default function ChampSelect({ status }: { status: LeagueStatus | null })
               <button className="primary" disabled={importing} onClick={() => importPage(false)}>
                 {importing ? "Importing…" : "Import runes"}
               </button>
+              <label className="small toggle">
+                <input type="checkbox" checked={autoRunes} onChange={toggleAutoRunes} /> Import automatically when I
+                lock in
+              </label>
             </div>
             {confirmReplace !== null && (
               <div className="confirm">
