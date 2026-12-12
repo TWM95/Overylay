@@ -112,6 +112,22 @@ export interface CompUnit {
   name: string;
   /** Recommended items for this unit, if it's a carry or tank. */
   items: string[];
+  /** The game's id (`DA_Jhin19`), when known. Used to find its picture. */
+  apiName?: string;
+  /** Item ids, in the same order as `items`, when known. */
+  itemIds?: string[];
+  /** Star level to aim for (2 or 3). */
+  stars?: number | null;
+  /** A unit the comp is built around. */
+  carry?: boolean;
+}
+
+/** What the board looks like earlier in the game. */
+export interface CompStage {
+  /** "Early" or "Mid". */
+  label: string;
+  level: number | null;
+  units: { name: string; apiName?: string }[];
 }
 
 /** A static TFT comp guide. Static guides are allowed in game by Riot's TFT policy. */
@@ -124,6 +140,8 @@ export interface Comp {
   traits: string[];
   units: CompUnit[];
   notes: string;
+  /** Earlier boards, for comps copied from the meta list. */
+  stages?: CompStage[];
 }
 
 /** Mirrors `TftItem` in src-tauri/src/tft_items.rs. */
@@ -221,8 +239,10 @@ export interface MetaComp {
 }
 
 export interface MetaUnit {
+  apiName: string;
   name: string;
   items: string[];
+  itemIds: string[];
   carry: boolean;
   stars: number | null;
 }
@@ -238,6 +258,37 @@ export interface MetaStage {
   label: string;
   level: number | null;
   units: string[];
+  unitIds: string[];
+}
+
+/** Mirrors src-tauri/src/tft_assets.rs. Icons are data: URLs, or "" when there's no picture. */
+export interface TftUnitInfo {
+  apiName: string;
+  name: string;
+  traits: string[];
+  icon: string;
+}
+
+export interface TftItemInfo {
+  apiName: string;
+  name: string;
+  desc: string;
+  /** apiNames of the two components, for craftable items. */
+  components: string[];
+  category: string;
+  icon: string;
+}
+
+/** Keyed by the exact id or name that was asked for. */
+export interface TftAssets {
+  units: Record<string, TftUnitInfo>;
+  items: Record<string, TftItemInfo>;
+}
+
+export interface TftItemReference {
+  setNumber: number | null;
+  components: TftItemInfo[];
+  recipes: { from: [string, string]; item: TftItemInfo }[];
 }
 
 /** Mirrors src-tauri/src/history.rs. Icons are data: URLs, or "" if missing. */

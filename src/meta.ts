@@ -32,8 +32,17 @@ export function metaToComp(meta: MetaComp, fetchedAt: number): Comp {
     plan: rollPlan(meta),
     traits: meta.traits.map((t) => `${t.name} ${t.count}`),
     units: meta.units.map((u) => ({
-      name: u.stars === 3 ? `${u.name} ★★★` : u.name,
+      name: u.name,
       items: u.items,
+      apiName: u.apiName,
+      itemIds: u.itemIds,
+      stars: u.stars,
+      carry: u.carry,
+    })),
+    stages: meta.stages.map((s) => ({
+      label: s.label,
+      level: s.level,
+      units: s.units.map((name, i) => ({ name, apiName: s.unitIds[i] })),
     })),
     notes: `Copied from OP.GG meta comps on ${date}. Edit it however you like.`,
   };

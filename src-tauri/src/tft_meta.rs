@@ -71,8 +71,12 @@ pub struct MetaComp {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MetaUnit {
+    /// OP.GG's (and the game's) id, e.g. `DA_Jhin19`.
+    pub api_name: String,
     pub name: String,
     pub items: Vec<String>,
+    /// Item ids, e.g. `DA_InfinityEdge`, in the same order as `items`.
+    pub item_ids: Vec<String>,
     /// OP.GG marks the units the comp is built around.
     pub carry: bool,
     /// Star level the comp aims for (2 or 3), when given.
@@ -96,6 +100,8 @@ pub struct MetaStage {
     pub label: String,
     pub level: Option<u32>,
     pub units: Vec<String>,
+    /// Unit ids, in the same order as `units`.
+    pub unit_ids: Vec<String>,
 }
 
 /// Readable names for the current set, from `tft_list_item_combinations`.
@@ -312,17 +318,18 @@ fn parse_traits(list: Option<&Value>, names: &Names) -> Vec<MetaTrait> {
 
 fn parse_stage(v: Option<&Value>, label: &str) -> Option<MetaStage> {
     let v = v?;
-    let units: Vec<String> = v
+    let unit_ids: Vec<String> = v
         .get("units")?
         .as_array()?
         .iter()
         .filter_map(|u| u.get("characterId").and_then(Value::as_str))
-        .map(unit_name)
+        .map(String::from)
         .collect();
-    (!units.is_empty()).then(|| MetaStage {
+    (!unit_ids.is_empty()).then(|| MetaStage {
         label: label.to_string(),
         level: as_u32(v.get("level")),
-        units,
+        units: unit_ids.iter().map(|id| unit_name(id)).collect(),
+        unit_ids,
     })
 }
 
@@ -345,21 +352,24 @@ fn parse_deck(deck: &Value, names: &Names) -> Option<MetaComp> {
             let key = u.get("key")?.as_str()?;
             let carry = u.get("isCore").and_then(Value::as_bool).unwrap_or(false);
             let priority = as_u32(u.get("priority")).unwrap_or(u32::MAX);
-            let items = u
+            let item_ids: Vec<String> = u
                 .get("items")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
                 .filter_map(Value::as_str)
-                .map(|i| item_name(i, names))
+                .map(String::from)
                 .collect();
+            let items = item_ids.iter().map(|i| item_name(i, names)).collect();
             Some((
                 carry,
                 priority,
                 i,
                 MetaUnit {
+                    api_name: key.to_string(),
                     name: unit_name(key),
                     items,
+                    item_ids,
                     carry,
                     stars: as_u32(u.get("tier")).filter(|s| (1..=4).contains(s)),
                 },
@@ -558,6 +568,9 @@ mod tests {
         assert_eq!(c.stages.len(), 1);
         assert_eq!(c.stages[0].level, Some(5));
         assert_eq!(c.stages[0].units, ["Katarina", "Ahri"]);
+        assert_eq!(c.stages[0].unit_ids, ["DA_Katarina19", "DA_19_Ahri"]);
+        assert_eq!(c.units[1].api_name, "DA_Jhin19");
+        assert_eq!(c.units[1].item_ids[0], "DA_InfinityEdge");
 
         assert_eq!(meta.comps[1].tier, "A");
         assert_eq!(meta.comps[1].difficulty, None);

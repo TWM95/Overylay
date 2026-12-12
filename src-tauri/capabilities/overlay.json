@@ -1,13 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "overlay-window",
-  "description": "Overlay window: listens for events, reads the client status, and gets the League build card and your bought items during a League game (read-only), and reads the TFT item recipes. In move mode it can drag and resize itself, leave move mode, and reset its position. It cannot call any other app command.",
+  "description": "Overlay windows (the League build card and the TFT boxes): listen for events, read the client status, get the League build card and your bought items during a League game (read-only), read TFT meta comps, unit and item details and pictures, and the item recipes. They can drag and resize themselves, a TFT box can minimize itself, and they can tell the main window when you pin a comp in game. In move mode they can leave move mode and reset their positions. They cannot call any other app command.",
   "windows": [
-    "overlay"
+    "overlay",
+    "tft-comps",
+    "tft-items"
   ],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "core:event:allow-emit-to",
+    "core:window:allow-is-visible",
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
     "allow-get-league-status",
@@ -15,6 +19,11 @@
     "allow-get-owned-items",
     "allow-set-overlay-move-mode",
     "allow-reset-overlay-layout",
-    "allow-get-tft-recipes"
+    "allow-get-tft-recipes",
+    "allow-get-tft-meta-comps",
+    "allow-get-tft-assets",
+    "allow-get-tft-item-reference",
+    "allow-set-box-minimized",
+    "allow-get-box-minimized"
   ]
 }

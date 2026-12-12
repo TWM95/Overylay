@@ -55,10 +55,21 @@ export default function MainApp() {
   const selected = useMemo(() => comps.find((c) => c.id === selectedId) ?? null, [comps, selectedId]);
   const pinned = useMemo(() => comps.find((c) => c.id === pinnedId) ?? null, [comps, pinnedId]);
 
-  // Keep the overlay in sync with the pinned comp.
+  // Keep the TFT comps box in sync with the pinned comp.
   useEffect(() => {
-    emitTo("overlay", "pinned-comp", pinned).catch(() => {});
+    emitTo("tft-comps", "pinned-comp", pinned).catch(() => {});
   }, [pinned]);
+
+  // A comp was pinned from the comps box in game: pick up the saved copy.
+  useEffect(() => {
+    const un = listen("comps-changed", () => {
+      setComps(loadComps());
+      setPinnedId(loadPinnedId());
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, []);
 
   function updateComps(next: Comp[]) {
     setComps(next);

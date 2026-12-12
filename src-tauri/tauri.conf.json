@@ -37,6 +37,44 @@
         "focus": false,
         "shadow": false,
         "visible": false
+      },
+      {
+        "label": "tft-comps",
+        "title": "Overylay TFT comps",
+        "width": 340,
+        "height": 470,
+        "x": 24,
+        "y": 140,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "maximizable": false,
+        "minimizable": false,
+        "focus": false,
+        "focusable": false,
+        "shadow": false,
+        "visible": false
+      },
+      {
+        "label": "tft-items",
+        "title": "Overylay TFT items",
+        "width": 300,
+        "height": 330,
+        "x": 376,
+        "y": 140,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "maximizable": false,
+        "minimizable": false,
+        "focus": false,
+        "focusable": false,
+        "shadow": false,
+        "visible": false
       }
     ],
     "security": {
@@ -46,7 +84,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
@@ -60,8 +100,12 @@
     "updater": {
       "pubkey": "",
       "requireSignedVersion": true,
-      "endpoints": ["https://github.com/TWM95/Overylay/releases/latest/download/latest.json"],
-      "windows": { "installMode": "passive" }
+      "endpoints": [
+        "https://github.com/TWM95/Overylay/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }
