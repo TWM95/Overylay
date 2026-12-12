@@ -4,7 +4,7 @@
 //!
 //! From `src-tauri`:
 //!
-//!     cargo run --example riot_collect -- check [--riot-id Name#TAG]
+//!     cargo run --example riot_collect -- check [--riot-id Name#TAG] [--tft-riot-id Name#TAG]
 //!     cargo run --release --example riot_collect -- tft    [--hours 8] [--days 3] [--max-matches N]
 //!     cargo run --release --example riot_collect -- mayhem --riot-id Name#TAG [--hours 8] [--days 3]
 //!     cargo run --example riot_collect -- tiers tft|mayhem [--patch 16.24] [--min-games N]
@@ -102,13 +102,24 @@ async fn main() {
     if riot_ids.is_empty() {
         riot_ids.extend(cfg.riot_id.clone());
     }
+    let tft_riot_id = args
+        .flag("--tft-riot-id")
+        .map(String::from)
+        .or(cfg.tft_riot_id.clone());
     let mut riot = Riot::new(cfg);
     let deadline = Instant::now() + Duration::from_secs(args.num("--hours", 8) * 3600);
     let since = now_secs().saturating_sub(args.num("--days", 3) * 86_400);
     let max = args.num("--max-matches", u64::MAX);
 
     let result = match cmd.as_str() {
-        "check" => check(&mut riot, riot_ids.first().map(String::as_str)).await,
+        "check" => {
+            check(
+                &mut riot,
+                riot_ids.first().map(String::as_str),
+                tft_riot_id.as_deref(),
+            )
+            .await
+        }
         "tft" => collect_tft(&mut riot, &data, since, deadline, max).await,
         "mayhem" => collect_mayhem(&mut riot, &data, &riot_ids, since, deadline, max).await,
         _ => usage(),
@@ -174,7 +185,11 @@ fn key_problem(e: &ApiError) -> Option<&'static str> {
 }
 
 /// One small test of each question we can't answer without a key.
-async fn check(riot: &mut Riot, riot_id: Option<&str>) -> Result<(), String> {
+async fn check(
+    riot: &mut Riot,
+    riot_id: Option<&str>,
+    tft_riot_id: Option<&str>,
+) -> Result<(), String> {
     println!("== TFT: does match-v1 include augments? ==");
     let ladder = riot
         .get(Host::Platform, "/tft/league/v1/challenger?queue=RANKED_TFT")
@@ -194,11 +209,21 @@ async fn check(riot: &mut Riot, riot_id: Option<&str>) -> Result<(), String> {
         entries.len(),
         puuids.len()
     );
-    let Some(p) = puuids.first() else {
-        return Err(
+    if puuids.is_empty() {
+        println!(
             "Ladder entries have no puuid, so the collector needs another way to find players."
-                .into(),
         );
+    }
+    // Your own TFT account if given, else the top ladder player.
+    let p = match tft_riot_id {
+        Some(id) => {
+            println!("Reading TFT matches of your TFT account.");
+            puuid_for(riot, id).await?
+        }
+        None => puuids
+            .first()
+            .cloned()
+            .ok_or("No TFT account to read matches from. Set TFT_RIOT_ID.")?,
     };
     let ids = strings(
         &riot
@@ -244,7 +269,7 @@ async fn check(riot: &mut Riot, riot_id: Option<&str>) -> Result<(), String> {
 
     println!("\n== Mayhem: does match-v5 serve queue 2400? ==");
     let Some(riot_id) = riot_id else {
-        println!("Skipped: pass --riot-id Name#TAG (yours is fine) to test Mayhem.");
+        println!("Skipped: set LEAGUE_RIOT_ID (or pass --riot-id Name#TAG) to test Mayhem.");
         return Ok(());
     };
     let puuid = puuid_for(riot, riot_id).await?;
@@ -261,7 +286,7 @@ async fn check(riot: &mut Riot, riot_id: Option<&str>) -> Result<(), String> {
             return Ok(());
         }
     };
-    println!("Mayhem match ids for {riot_id}: {}", ids.len());
+    println!("Mayhem match ids for your League account: {}", ids.len());
     let Some(id) = ids.first() else {
         println!(
             "None listed. Either this player has no recent Mayhem games, or Riot doesn't list them."

@@ -118,22 +118,29 @@ a few hours gets the common augments past 200 games; a day (about 60,000
 matches) covers almost everything for a patch. TFT patches last two weeks, so
 a run of a few hours a day is enough.
 
-Where to run it: your PC to start (`--hours` stops it). Later, a scheduled
-GitHub Actions job with the key as a repository secret could run it daily
-without your PC.
+Where to run it: on GitHub, with the **Augment collector** workflow
+(`.github/workflows/augments.yml`), started by hand from the Actions tab. The
+key and Riot IDs are repository secrets (hidden in logs, never in artifacts).
+Collected data carries over between runs as an artifact, and each collecting run
+also uploads the tier files. A daily schedule is in the file, commented out,
+for once collecting works. It also runs on a PC with `.env` (below), but Smart
+App Control on Windows can block Rust builds.
 
 ## Step by step for you
 
 1. **Sign in** at developer.riotgames.com with your Riot account and accept the
    terms. Your dashboard shows a **development key** (`RGAPI-...`). It expires
    every 24 hours; press **Regenerate** to get a new one.
-2. **Set up `.env`**: copy `.env.example` to `.env` at the repo root, paste the
-   key into `RIOT_API_KEY`, and set `RIOT_ID=Name#TAG`. Check `RIOT_PLATFORM` and
-   `RIOT_REGION` match your server (na1 and americas for North America).
-3. **Run the check** from `src-tauri`:
-   `cargo run --example riot_collect -- check`
-   and paste the output to Claude. This decides whether TFT, Mayhem, both or
-   neither can go ahead.
+2. **Add secrets on GitHub**: repo **Settings** → **Secrets and variables** →
+   **Actions** → **New repository secret**. Add `RIOT_API_KEY` (the key),
+   `TFT_RIOT_ID` and `LEAGUE_RIOT_ID` (each `Name#TAG`). When the dev key
+   expires, edit `RIOT_API_KEY` and paste the new one.
+   (On a PC instead: copy `.env.example` to `.env` and fill in the same values.)
+3. **Run the check**: **Actions** → **Augment collector** → **Run workflow**,
+   leave **check** selected, press **Run workflow**. Open the run, then the
+   **collect** job, then the **Run check** step, and paste its output to Claude.
+   This decides whether TFT, Mayhem, both or neither can go ahead.
+   (On a PC: `cargo run --example riot_collect -- check` from `src-tauri`.)
 4. **Register a personal key** (only if the check says yes): on the dashboard,
    **Register Product** → **Personal API Key**. Suggested wording:
    - Name: Overylay augment tiers
@@ -151,11 +158,13 @@ without your PC.
    Personal keys don't expire, have the same limits as a dev key, and are for
    "the developer or a small private community", which fits friends only.
    Sharing with the public would need a production key later.
-5. **Collect**: `cargo run --release --example riot_collect -- tft --hours 4`
-   (and `mayhem` if the check allowed it). Run it again any day; it adds to
-   what it has.
-6. **Build tiers**: `cargo run --example riot_collect -- tiers tft` prints the
-   list and writes the tier file.
+5. **Collect**: run the workflow with **tft** (or **mayhem** if the check
+   allowed it). Each run collects for up to 5 hours, adds to what earlier runs
+   saved, and prints the tier list at the end of the run step. The tier file is
+   under **Artifacts** on the run page. When you replace the dev key with the
+   personal key, you can turn on the daily schedule.
+6. **Build tiers on a PC** (optional): `cargo run --example riot_collect --
+   tiers tft` prints the list and writes the tier file.
 7. **Next code step (Claude)**: the app downloads the tier file and shows it in
    the main window and an in-game box, with names and pictures, and FEATURES.md
    moves it out of Planned.

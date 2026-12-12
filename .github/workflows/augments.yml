@@ -1,0 +1,129 @@
+name: Augment collector
+
+# Runs the augment collector (src-tauri/examples/riot_collect) on GitHub instead
+# of a PC. Start it from the Actions tab: "Augment collector" → "Run workflow".
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   RIOT_API_KEY    required. A dev key expires every 24 hours: update it here.
+#   TFT_RIOT_ID     your TFT account, Name#TAG (used by check)
+#   LEAGUE_RIOT_ID  your League account, Name#TAG (Mayhem starts from it)
+# The Riot IDs are secrets, not inputs, because this repo is public and run
+# logs are visible to everyone; GitHub hides secret values in logs.
+#
+# Collected data (augments and results only, no player ids) is kept between
+# runs as the newest "collector-data" artifact. Tier files are uploaded as the
+# "tiers" artifact. Artifacts last 30 days, so run at least once a month.
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to run
+        type: choice
+        default: check
+        options: [check, tft, mayhem]
+      hours:
+        description: How long to collect (tft and mayhem), at most 5
+        default: "5"
+      platform:
+        description: Platform (na1, euw1, kr, ...)
+        default: na1
+      region:
+        description: Region that goes with it (americas, europe, asia, sea)
+        default: americas
+  # Turn on once collecting works: every day at 09:00 UTC.
+  # schedule:
+  #   - cron: "0 9 * * *"
+
+# Two runs at once would each start from the same saved data and one would be lost.
+concurrency:
+  group: augment-collector
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  collect:
+    runs-on: windows-latest
+    timeout-minutes: 340
+    env:
+      COMMAND: ${{ inputs.command || 'tft' }}
+      HOURS: ${{ inputs.hours || '5' }}
+      RIOT_PLATFORM: ${{ inputs.platform || 'na1' }}
+      RIOT_REGION: ${{ inputs.region || 'americas' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: collector
+
+      # The collector shares code with the app, so the app's build inputs are needed.
+      - run: npm ci
+      - run: npm run fetch-cert
+      - run: npm run build
+      - name: Build the collector
+        working-directory: src-tauri
+        run: cargo build --release --example riot_collect
+
+      - name: Get data from the last successful run
+        if: env.COMMAND != 'check'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The newest saved copy, whichever run made it (check runs save none).
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=collector-data&per_page=1" \
+            --jq '.artifacts[] | select(.expired | not) | .workflow_run.id')
+          if [ -n "$run_id" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n collector-data -D collector-data; then
+            echo "Restored data from run $run_id"
+          else
+            echo "No earlier data, starting fresh"
+          fi
+
+      - name: Run ${{ env.COMMAND }}
+        working-directory: src-tauri
+        shell: bash
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          TFT_RIOT_ID: ${{ secrets.TFT_RIOT_ID }}
+          LEAGUE_RIOT_ID: ${{ secrets.LEAGUE_RIOT_ID }}
+        run: |
+          bin=target/release/examples/riot_collect
+          case "$COMMAND" in
+            check) "$bin" check ;;
+            tft|mayhem)
+              hours=$(( HOURS > 5 ? 5 : HOURS ))
+              "$bin" "$COMMAND" --hours "$hours"
+              "$bin" tiers "$COMMAND" || echo "No tiers yet"
+              ;;
+          esac
+
+      - name: Save collected data for the next run
+        if: env.COMMAND != 'check' && always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: collector-data
+          path: |
+            collector-data/
+            !collector-data/tiers/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload tier files
+        if: env.COMMAND != 'check'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tiers
+          path: collector-data/tiers/
+          if-no-files-found: ignore
+          retention-days: 30

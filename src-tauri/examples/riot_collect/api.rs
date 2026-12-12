@@ -18,8 +18,10 @@ pub struct Config {
     pub region: String,
     /// `(calls, seconds)` pairs. Personal and dev keys: 20 a second, 100 every 2 minutes.
     pub limits: Vec<(usize, u64)>,
-    /// `RIOT_ID`, a `Name#TAG` to start from.
+    /// League account, `Name#TAG`: `LEAGUE_RIOT_ID` (or `RIOT_ID`). Mayhem starts here.
     pub riot_id: Option<String>,
+    /// TFT account, `Name#TAG`: `TFT_RIOT_ID`. `check` reads its matches.
+    pub tft_riot_id: Option<String>,
 }
 
 /// Reads `KEY=value` lines; `#` starts a comment. Values may be quoted.
@@ -73,7 +75,8 @@ impl Config {
             platform: get("RIOT_PLATFORM").unwrap_or_else(|| "na1".into()),
             region: get("RIOT_REGION").unwrap_or_else(|| "americas".into()),
             limits,
-            riot_id: get("RIOT_ID"),
+            riot_id: get("LEAGUE_RIOT_ID").or_else(|| get("RIOT_ID")),
+            tft_riot_id: get("TFT_RIOT_ID"),
         })
     }
 }
